@@ -44,4 +44,77 @@
             margin-left: rem(5px);
         }
     }
+
+    &__consent {
+        display: flex;
+        flex-direction: column;
+        gap: rem(8px);
+        margin-bottom: rem(16px);
+
+        .label__main {
+            color: $color-white;
+        }
+    }
+
+    &__consent-message {
+        max-height: rem(240px);
+        overflow-y: auto;
+        color: $color-white;
+        word-break: break-word;
+    }
+
+    // Plain text is shown exactly as signed, keeping all spacing and line breaks.
+    &__consent-text {
+        white-space: pre-wrap;
+    }
+
+    &__consent-markdown {
+        > :first-child {
+            margin-top: 0;
+        }
+
+        > :last-child {
+            margin-bottom: 0;
+        }
+
+        h3,
+        h4,
+        h5 {
+            margin: rem(8px) 0 rem(4px);
+            font-weight: 600;
+        }
+
+        p,
+        ul,
+        ol,
+        blockquote {
+            margin: 0 0 rem(8px);
+        }
+
+        ul,
+        ol {
+            padding-left: rem(20px);
+        }
+
+        blockquote {
+            padding-left: rem(8px);
+            border-left: 2px solid $color-grey-4;
+            color: $color-mineral-2;
+        }
+
+        code {
+            padding: 0 rem(4px);
+            border-radius: rem(4px);
+            background: $color-grey-3;
+        }
+
+        hr {
+            border: none;
+            border-top: 1px solid rgba($color-white, 0.1);
+        }
+    }
+
+    &__consent-note {
+        color: $color-mineral-2;
+    }
 }

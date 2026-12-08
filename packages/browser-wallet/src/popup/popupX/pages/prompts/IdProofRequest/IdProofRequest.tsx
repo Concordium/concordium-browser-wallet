@@ -49,9 +49,11 @@ type ProgressPromptProps<P> = {
     onError(message: string): void;
     onClose(): void;
     proof: Promise<P> | undefined;
+    /** Replaces the default "Proof of identity request ..." texts, for example for a consent request. */
+    messages?: { inProgress: string; success: string; failed: string };
 };
 
-export function ProofStatusPrompt<P>({ proof, onSuccess, onError, onClose }: ProgressPromptProps<P>) {
+export function ProofStatusPrompt<P>({ proof, onSuccess, onError, onClose, messages }: ProgressPromptProps<P>) {
     const { t } = useTranslation('x', { keyPrefix: 'prompts.idProofRequestX.status' });
     const value = useAsyncMemo(async () => proof?.catch((e) => new Error(e.message ?? undefined)), noOp, [proof]);
 
@@ -74,19 +76,21 @@ export function ProofStatusPrompt<P>({ proof, onSuccess, onError, onClose }: Pro
                     {value === undefined && (
                         <>
                             <LoaderInline />
-                            <Text.Capture className="block m-t-10">{t('inProgress')}</Text.Capture>
+                            <Text.Capture className="block m-t-10">
+                                {messages?.inProgress ?? t('inProgress')}
+                            </Text.Capture>
                         </>
                     )}
                     {value && !(value instanceof Error) && (
                         <>
                             <CheckCircle />
-                            <Text.Capture className="block m-t-10">{t('success')}</Text.Capture>
+                            <Text.Capture className="block m-t-10">{messages?.success ?? t('success')}</Text.Capture>
                         </>
                     )}
                     {value instanceof Error && (
                         <>
                             <Cross className="failed-icon" />
-                            <Text.Capture className="block m-t-10">{t('failed')}</Text.Capture>
+                            <Text.Capture className="block m-t-10">{messages?.failed ?? t('failed')}</Text.Capture>
                             {value.message && (
                                 <Text.Capture className="block m-t-10 error">{value.message}</Text.Capture>
                             )}
