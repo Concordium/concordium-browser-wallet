@@ -36,6 +36,7 @@ import {
     getPublicKeyfromPublicKeyIdentifierDID,
 } from '@shared/utils/verifiable-credential-helpers';
 import { parse } from '@shared/utils/payload-helpers';
+import { getContextString, hasConsentPrefix, validateVerificationRequest } from '@shared/utils/consent-context';
 import { BackgroundResponseStatus, ProofBackgroundResponse } from '@shared/utils/types';
 import { ExtensionMessageHandler, InternalMessageType, MessageStatusWrapper } from '@messaging';
 import { getNet } from '@shared/utils/network-helpers';
@@ -301,7 +302,15 @@ const convertWeb3IdV1ToOldProof = (verificationRequestV1: string): CredentialSta
         })
     );
 
-const validateWeb3IdCredentialStatements = (challenge: string, statements: CredentialStatements) => {
+/**
+ * @param allowEmptyStatements V1 requests may have claims without statements, e.g. a consent request that only needs a
+ * proof made with the user's identity. The rules for those are checked by `validateVerificationRequest`.
+ */
+const validateWeb3IdCredentialStatements = (
+    challenge: string,
+    statements: CredentialStatements,
+    allowEmptyStatements = false
+) => {
     if (!isHex(challenge) || challenge.length !== 64) {
         return rejectRequest(`Challenge is invalid, it should be 32 bytes as a HEX encoded string`);
     }
@@ -344,12 +353,14 @@ const validateWeb3IdCredentialStatements = (challenge: string, statements: Crede
         }
 
         // If a statement does not verify, an error is thrown.
-        statements.every((credStatement) =>
-            isAccountCredentialStatement(credStatement)
-                ? verifyAtomicStatements(credStatement.statement, IDENTITY_SUBJECT_SCHEMA) &&
-                  verifyIdstatement(credStatement.statement as IdStatement)
-                : verifyAtomicStatements(credStatement.statement)
-        );
+        statements
+            .filter((credStatement) => !allowEmptyStatements || credStatement.statement.length > 0)
+            .every((credStatement) =>
+                isAccountCredentialStatement(credStatement)
+                    ? verifyAtomicStatements(credStatement.statement, IDENTITY_SUBJECT_SCHEMA) &&
+                      verifyIdstatement(credStatement.statement as IdStatement)
+                    : verifyAtomicStatements(credStatement.statement)
+            );
 
         const noEmptyQualifier = statements.every((credStatement) => credStatement.idQualifier.issuers.length > 0);
         if (!noEmptyQualifier) {
@@ -378,7 +389,19 @@ export const runIfValidWeb3IdProof: RunCondition<MessageStatusWrapper<undefined>
         // Create Hex placeholder for validation pass
         const challenge = 'A'.repeat(64);
 
-        return validateWeb3IdCredentialStatements(challenge, statements);
+        const statementsResult = validateWeb3IdCredentialStatements(challenge, statements, true);
+        if (!statementsResult.run) {
+            return statementsResult;
+        }
+
+        const requestError = validateVerificationRequest(
+            VerificationRequestV1.fromJSON(parse(msg.payload.verificationRequestV1))
+        );
+        if (requestError) {
+            return rejectRequest(requestError);
+        }
+
+        return statementsResult;
     }
 
     return rejectRequest(`Web3Id request unknown version`);
@@ -434,7 +457,16 @@ export function isAgeProof(payload: { statements: string; verificationRequestV1:
     try {
         let statements: CredentialStatements = [];
         if (payload.version === 0) statements = parse(payload.statements);
-        if (payload.version === 1) statements = convertWeb3IdV1ToOldProof(payload.verificationRequestV1);
+        if (payload.version === 1) {
+            // A consent request must show its message, which the age proof page does not do.
+            const contextString = getContextString(
+                VerificationRequestV1.fromJSON(parse(payload.verificationRequestV1))
+            );
+            if (contextString !== undefined && hasConsentPrefix(contextString)) {
+                return false;
+            }
+            statements = convertWeb3IdV1ToOldProof(payload.verificationRequestV1);
+        }
 
         const credentialStatement = statements[0];
 

@@ -2,6 +2,7 @@ export default {
     title: 'Proof of identity request',
     header: '<1>{{dappName}}</1> requests the following information about you:',
     approve: 'Approve',
+    authorise: 'Authorise',
     continue: 'Continue',
     back: 'Back',
     reject: 'Reject',
@@ -33,6 +34,22 @@ export default {
             nonMembership: 'This will prove that your {{ name }} is none of the following:\n{{ setNames }}',
             missingAttribute: 'The attribute cannot be found on the identity "{{identityName}}"',
         },
+    },
+    consent: {
+        title: 'Consent request',
+        status: {
+            inProgress: 'Consent request is in progress',
+            success: 'Consent request successful',
+            failed: 'Consent request not successful',
+        },
+        header: '<1>{{dappName}}</1> asks for your consent to the following:',
+        headerWithProofs: '<1>{{dappName}}</1> asks for your consent and requests information about you:',
+        authorisingHeading: 'What you are authorising',
+        proofsHeading: 'What you will prove or share',
+        messageLabel: 'Consent message',
+        note: 'This authorisation will be made using your Concordium identity. No personal identity attributes will be shared.',
+        noteWithProofs:
+            'Approving will authorise the action above and provide the requested identity proofs using your Concordium identity.',
     },
     select: {
         verifiableCredential: 'Select verifiable credential',

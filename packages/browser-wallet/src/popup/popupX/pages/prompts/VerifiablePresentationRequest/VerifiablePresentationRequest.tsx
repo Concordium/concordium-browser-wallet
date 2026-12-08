@@ -39,6 +39,7 @@ import {
 } from '@shared/storage/types';
 import { getVerifiableCredentialStatus } from '@shared/utils/verifiable-credential-helpers';
 import { proveWeb3Request } from '@shared/utils/proof-helpers';
+import { classifyVerificationRequest, PresentationRequestKind } from '@shared/utils/consent-context';
 import Page from '@popup/popupX/shared/Page';
 import { fullscreenPromptContext } from '@popup/popupX/page-layouts/FullscreenPromptLayout';
 import Button from '@popup/popupX/shared/Button';
@@ -61,6 +62,7 @@ import {
     StatementWithSource,
 } from './utils';
 import { DisplayCredentialStatement } from './DisplayStatement';
+import ConsentMessage from './ConsentMessage';
 
 type Props = {
     onSubmit(presentationString: string): void;
@@ -132,12 +134,14 @@ function findCredentialsForStatementIssuer(
 
 function DisplayNotProvable({
     onClick,
+    title,
     dappName,
     statement,
     net,
     statuses,
 }: {
     onClick: () => void;
+    title: string;
     dappName: string;
     statement: StatementWithSource;
     net: Network;
@@ -157,7 +161,7 @@ function DisplayNotProvable({
 
     return (
         <Page>
-            <Page.Top heading={t('title')} />
+            <Page.Top heading={title} />
             <div className="verifiable-presentation-request__statement-container">
                 {validCredentials && validCredentials?.length === 0 && (
                     <p className="verifiable-presentation-request__not-provable-description bodyM ">
@@ -232,6 +236,13 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
         }
         return [];
     }, [version, rawStatements, rawVerificationRequestV1]);
+
+    const requestKind = useMemo<PresentationRequestKind>(() => {
+        if (version === 1 && rawVerificationRequestV1) {
+            return classifyVerificationRequest(VerificationRequestV1.fromJSON(parse(rawVerificationRequestV1)));
+        }
+        return { kind: 'identity' };
+    }, [version, rawVerificationRequestV1]);
 
     const [ids, setIds] = useState<string[]>([]);
 
@@ -397,6 +408,18 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
 
     useEffect(() => onClose(onReject), [onClose, onReject]);
 
+    // The background rejects invalid consent requests before the prompt opens. This is a second guard, so that an
+    // invalid consent can never be shown as an ordinary request.
+    useEffect(() => {
+        if (requestKind.kind === 'invalidConsent') {
+            withClose(onReject)(`Invalid consent context: ${requestKind.error}`);
+        }
+    }, [requestKind]);
+
+    if (requestKind.kind === 'invalidConsent') {
+        return null;
+    }
+
     if (
         verifiableCredentials.loading ||
         verifiableCredentialSchemas.loading ||
@@ -407,10 +430,27 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
         return null;
     }
 
+    const isConsent = requestKind.kind === 'consent' || requestKind.kind === 'consentWithProofs';
+    const title = isConsent ? t('consent.title') : t('title');
+    const statusMessages = isConsent
+        ? {
+              inProgress: t('consent.status.inProgress'),
+              success: t('consent.status.success'),
+              failed: t('consent.status.failed'),
+          }
+        : undefined;
+    let headerKey: 'header' | 'consent.header' | 'consent.headerWithProofs' = 'header';
+    if (requestKind.kind === 'consent') {
+        headerKey = 'consent.header';
+    } else if (requestKind.kind === 'consentWithProofs') {
+        headerKey = 'consent.headerWithProofs';
+    }
+
     if (!canProve) {
         return (
             <DisplayNotProvable
                 onClick={withClose(onReject)}
+                title={title}
                 dappName={dappName}
                 net={net}
                 statement={statements[validCredentialsOrIdentities.findIndex((v) => !v.length)]}
@@ -426,17 +466,25 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
                 onSuccess={onSubmit}
                 onError={onReject}
                 onClose={withClose(noOp)}
+                messages={statusMessages}
             />
             <Page className="verifiable-presentation-request">
-                <Page.Top heading={t('title')} />
+                <Page.Top heading={title} />
                 <Text.Main>
                     <Trans
                         t={t}
-                        i18nKey="header"
+                        i18nKey={headerKey}
                         components={{ 1: <span className="white" /> }}
                         values={{ dappName }}
                     />
                 </Text.Main>
+                {(requestKind.kind === 'consent' || requestKind.kind === 'consentWithProofs') && (
+                    <ConsentMessage
+                        format={requestKind.format}
+                        message={requestKind.message}
+                        withProofs={requestKind.kind === 'consentWithProofs'}
+                    />
+                )}
                 <DisplayCredentialStatement
                     dappName={dappName}
                     validCredentials={validCredentialsOrIdentities[currentStatementIndex]}
@@ -489,7 +537,7 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
                                 handleSubmit();
                             }}
                             disabled={creatingProof || !canProve}
-                            label={t('approve')}
+                            label={requestKind.kind === 'consentWithProofs' ? t('authorise') : t('approve')}
                         />
                     ) : (
                         <Button.Main

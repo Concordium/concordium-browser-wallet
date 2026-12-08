@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+-   Show consent messages in V1 proof requests, and reject invalid V1 requests back to the dApp
+
 ## 2.12.2
 
 ### Updated

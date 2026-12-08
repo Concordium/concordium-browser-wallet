@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <title>Consent request example</title>
+        <script src="/sdk.js"></script>
+        <script src="/helpers.js"></script>
+        <meta charset="utf-8" />
+        <style>
+            body {
+                font-family: sans-serif;
+                max-width: 900px;
+                margin: 24px auto;
+                padding: 0 16px;
+            }
+            fieldset {
+                margin-bottom: 16px;
+            }
+            textarea {
+                width: 100%;
+                height: 160px;
+                font-family: monospace;
+            }
+            label {
+                display: block;
+                margin: 6px 0;
+            }
+            .presets button {
+                margin: 2px;
+            }
+            #log {
+                background: #111;
+                color: #ddd;
+                padding: 12px;
+                min-height: 120px;
+                white-space: pre-wrap;
+                word-break: break-all;
+            }
+        </style>
+        <script>
+            let currentAccountAddress = '';
+
+            // A zero-width space, built from its code point so it never hides in this file.
+            const ZERO_WIDTH_SPACE = String.fromCharCode(0x200b);
+
+            const TEXT_MESSAGE = 'consent:text:\nI authorise Example Shop to cancel my booking #4711.\n\nFee:  EUR 75';
+            const MARKDOWN_MESSAGE = [
+                'consent:markdown:',
+                '## Purchase flight SK123',
+                '',
+                'I authorise **Travel Agent** to:',
+                '',
+                '- book flight *SK123* Copenhagen to Oslo',
+                '- charge `EUR 450` to my card',
+                '',
+                '> Read the [terms](https://example.com/terms) first.',
+                '',
+                '---',
+                '<b>This HTML must show as text</b>',
+            ].join('\n');
+
+            // Each preset fills in the form.
+            const PRESETS = {
+                consentText: { context: TEXT_MESSAGE, claims: 'identity', age: false },
+                consentMarkdown: { context: MARKDOWN_MESSAGE, claims: 'identity', age: false },
+                consentWithProof: {
+                    context: 'consent:text:\nI authorise Travel Agent to purchase flight SK123.',
+                    claims: 'accountOrIdentity',
+                    age: true,
+                },
+                consentWithAgeZero: {
+                    context: 'consent:text:\nI authorise Travel Agent to purchase flight SK123.',
+                    claims: 'identity',
+                    age: false,
+                    ageZero: true,
+                },
+                accountAgeZero: {
+                    context: TEXT_MESSAGE,
+                    claims: 'account',
+                    age: false,
+                    ageZero: true,
+                },
+                accountAgeZeroNoConsent: {
+                    context: 'Example VP',
+                    claims: 'account',
+                    age: false,
+                    ageZero: true,
+                },
+                consentBothSources: {
+                    context: TEXT_MESSAGE,
+                    claims: 'accountOrIdentity',
+                    age: false,
+                },
+                ordinary: { context: 'Example VP', claims: 'accountOrIdentity', age: true },
+                noClaims: { context: TEXT_MESSAGE, claims: 'none', age: false },
+                accountOnlyNoStatements: { context: TEXT_MESSAGE, claims: 'account', age: false },
+                ordinaryNoStatementsAccountOnly: {
+                    context: 'Example VP',
+                    claims: 'account',
+                    age: false,
+                },
+                html: { context: 'consent:html:<b>Pay now</b>', claims: 'identity', age: false },
+                empty: { context: 'consent:text:\n   ', claims: 'identity', age: false },
+                tooLong: {
+                    context: 'consent:text:' + 'a'.repeat(2001),
+                    claims: 'identity',
+                    age: false,
+                },
+                hiddenCharacter: {
+                    context: 'consent:text:I agree' + ZERO_WIDTH_SPACE,
+                    claims: 'identity',
+                    age: false,
+                },
+            };
+
+            function setAccount(accountAddress) {
+                currentAccountAddress = accountAddress;
+                document.getElementById('accountAddress').textContent = accountAddress ?? '(not connected)';
+            }
+
+            function log(message) {
+                const el = document.getElementById('log');
+                el.textContent = `[${new Date().toLocaleTimeString()}] ${message}\n` + el.textContent;
+            }
+
+            // Set by the presets that add the always-true "age 0 or over" statement; there is no form field for it.
+            let withAgeZero = false;
+
+            function applyPreset(name) {
+                const preset = PRESETS[name];
+                document.getElementById('contextString').value = preset.context;
+                document.getElementById('claims').value = preset.claims;
+                document.getElementById('age').checked = preset.age;
+                withAgeZero = Boolean(preset.ageZero);
+                log(
+                    `Preset "${name}" loaded${withAgeZero ? ' (with the age 0+ statement)' : ''}. Press "Send request".`
+                );
+            }
+
+            function buildClaims() {
+                const network = document.getElementById('network').value;
+                const issuers = document
+                    .getElementById('issuers')
+                    .value.split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+                    .map((index) => new concordiumSDK.IdentityProviderDID(network, Number(index)));
+                const withAge = document.getElementById('age').checked;
+                const statements = (b) => {
+                    if (withAge) {
+                        b.addMinimumAge(18);
+                    }
+                    if (withAgeZero) {
+                        // Age 0 or over: a date of birth no later than today. Every identity can prove it and nothing
+                        // is learned from it. The wallet shows it as "0 years or older".
+                        b.addMinimumAge(0);
+                    }
+                };
+
+                const builder = concordiumSDK.VerificationRequestV1.claimsBuilder();
+                switch (document.getElementById('claims').value) {
+                    case 'identity':
+                        return builder.addIdentityClaims(issuers, statements).getClaims();
+                    case 'account':
+                        return builder.addAccountClaims(issuers, statements).getClaims();
+                    case 'accountOrIdentity':
+                        return builder.addAccountOrIdentityClaims(issuers, statements).getClaims();
+                    default:
+                        return [];
+                }
+            }
+
+            async function anchorRequest(provider, context, claims) {
+                const grpcClient = new concordiumSDK.ConcordiumGRPCClient(await provider.grpcTransport);
+                const anchor = concordiumSDK.VerificationRequestV1.createAnchor(context, claims);
+                log('Asking the wallet to send the anchor transaction (RegisterData)...');
+                const hash = await provider.sendTransaction(
+                    currentAccountAddress,
+                    concordiumSDK.AccountTransactionType.RegisterData,
+                    { data: new concordiumSDK.DataBlob(Uint8Array.from(anchor).buffer) }
+                );
+                log(`Anchor sent: ${hash}. Waiting for finalization...`);
+                const transactionHash = concordiumSDK.TransactionHash.fromJSON(hash);
+                await grpcClient.waitForTransactionFinalization(transactionHash, 60 * 1000);
+                log('Anchor finalized.');
+                return transactionHash;
+            }
+
+            async function sendRequest(provider) {
+                const contextString = document.getElementById('contextString').value;
+                const context = concordiumSDK.VerificationRequestV1.createSimpleContext(
+                    crypto.getRandomValues(new Uint8Array(32)),
+                    crypto.randomUUID(),
+                    window.location.href,
+                    contextString
+                );
+                const claims = buildClaims();
+
+                if (!currentAccountAddress) {
+                    throw new Error('Connect an account first: it pays for the anchor transaction.');
+                }
+                const transactionHash = await anchorRequest(provider, context, claims);
+
+                const request = concordiumSDK.VerificationRequestV1.create(context, claims, transactionHash);
+                console.log('Request', request);
+                log('Sending the verification request to the wallet...');
+                const presentation = await provider.requestVerifiablePresentationV1(request);
+                console.log('Presentation', presentation);
+                log('Presentation received (full object in the console).');
+
+                if (document.getElementById('checkIdValidity').checked) {
+                    await checkIdValidity(provider, presentation);
+                }
+            }
+
+            // V1 requests have no statement for identity expiry. Each credential in the presentation carries the
+            // validity period of the identity behind it, and the verifier checks it: verifyWithNode verifies the
+            // proofs against the chain and returns a status per credential.
+            async function checkIdValidity(provider, presentation) {
+                const grpcClient = new concordiumSDK.ConcordiumGRPCClient(await provider.grpcTransport);
+                const network = document.getElementById('network').value;
+                log('Verifying the presentation and checking that the ID has not expired...');
+                const verification = await concordiumSDK.VerifiablePresentationV1.verifyWithNode(
+                    presentation,
+                    grpcClient,
+                    network
+                );
+                if (verification.type === 'failed') {
+                    log(
+                        `REJECTED: the presentation did not verify: ${
+                            verification.error?.message ?? verification.error
+                        }`
+                    );
+                    return;
+                }
+                // CredentialStatus from the SDK: Active = 0, Revoked = 1, Expired = 2, NotActivated = 3.
+                const statusNames = ['Active', 'Revoked', 'Expired', 'NotActivated'];
+                const statuses = verification.result.credentialsStatus;
+                statuses.forEach((status, index) => log(`Credential ${index}: ${statusNames[status] ?? status}`));
+                if (statuses.every((status) => status === 0)) {
+                    log('ACCEPTED: the presentation verified and the ID has not expired.');
+                } else {
+                    log('REJECTED: the ID has expired, is not yet valid, or was revoked.');
+                }
+            }
+
+            async function setupPage() {
+                const provider = await concordiumHelpers.detectConcordiumProvider();
+                // The wallet sends accountChanged when it switches to another account connected to this site.
+                // Switching to an account that is not connected sends nothing, so the page keeps the old account.
+                provider.on('accountDisconnected', (accountAddress) => {
+                    log(`Account disconnected: ${accountAddress ?? '(all)'}`);
+                    setAccount(undefined);
+                });
+                provider.on('accountChanged', (accountAddress) => {
+                    log(`Account changed: ${accountAddress}`);
+                    setAccount(accountAddress);
+                });
+
+                // Pick up an account that is already connected when the page loads.
+                provider
+                    .getMostRecentlySelectedAccount()
+                    .then(setAccount)
+                    .catch(() => undefined);
+
+                // requestAccounts lets the user choose which accounts to connect. Once the site is connected it
+                // returns the connected accounts without asking again; change them under Connected sites in the wallet.
+                document.getElementById('connect').addEventListener('click', async () => {
+                    try {
+                        const accounts = await provider.requestAccounts();
+                        log(`Connected accounts: ${accounts.length ? accounts.join(', ') : '(none)'}`);
+                        // The account selected in the wallet, if it is one of them; otherwise the first.
+                        setAccount((await provider.getMostRecentlySelectedAccount()) ?? accounts[0]);
+                    } catch (e) {
+                        log(`Connect failed: ${e?.message ?? e}`);
+                    }
+                });
+
+                document
+                    .querySelectorAll('[data-preset]')
+                    .forEach((button) => button.addEventListener('click', () => applyPreset(button.dataset.preset)));
+
+                document
+                    .getElementById('send')
+                    .addEventListener('click', () =>
+                        sendRequest(provider).catch((e) => log(`Error: ${e?.message ?? e}`))
+                    );
+
+                applyPreset('consentText');
+            }
+            setupPage();
+        </script>
+    </head>
+
+    <body>
+        <h1>Consent request example</h1>
+        <p>
+            Sends V1 verification requests whose context string may hold a <code>consent:text:</code> or
+            <code>consent:markdown:</code> message. Every request is anchored on chain first, so the connected account
+            pays a small fee.
+        </p>
+
+        <div>
+            <button id="connect">Connect</button>
+            Account: <span id="accountAddress">(not connected)</span>
+        </div>
+        <br />
+
+        <fieldset class="presets">
+            <legend>Presets: should open the wallet</legend>
+            <button data-preset="consentText">Consent (text)</button>
+            <button data-preset="consentMarkdown">Consent (markdown)</button>
+            <button data-preset="consentWithProof">Consent + age 18+</button>
+            <button data-preset="consentWithAgeZero">Consent + age 0+ (always true)</button>
+            <button data-preset="accountAgeZero">Account, consent + age 0+ (always true)</button>
+            <button data-preset="accountAgeZeroNoConsent">Account, no consent + age 0+ (always true)</button>
+            <button data-preset="consentBothSources">Consent, account or identity</button>
+            <button data-preset="ordinary">Ordinary request (no consent)</button>
+        </fieldset>
+
+        <fieldset class="presets">
+            <legend>Presets: should be rejected, no popup</legend>
+            <button data-preset="noClaims">No claims</button>
+            <button data-preset="accountOnlyNoStatements">Account, consent only</button>
+            <button data-preset="ordinaryNoStatementsAccountOnly">No consent, no statements, account only</button>
+            <button data-preset="html">Unsupported format (html)</button>
+            <button data-preset="empty">Empty message</button>
+            <button data-preset="tooLong">Message over 2,000 characters</button>
+            <button data-preset="hiddenCharacter">Hidden character</button>
+        </fieldset>
+
+        <fieldset>
+            <legend>Request</legend>
+            <label>
+                Context string
+                <textarea id="contextString"></textarea>
+            </label>
+            <label>
+                Claims
+                <select id="claims">
+                    <option value="identity">Identity credential</option>
+                    <option value="account">Account credential</option>
+                    <option value="accountOrIdentity">Account or identity credential</option>
+                    <option value="none">No claims</option>
+                </select>
+            </label>
+            <label><input type="checkbox" id="age" /> Add statement: age 18 or over</label>
+            <label>
+                Network
+                <select id="network">
+                    <option value="Testnet">Testnet</option>
+                    <option value="Mainnet">Mainnet</option>
+                </select>
+            </label>
+            <label>
+                Identity provider indices (comma separated)
+                <input type="text" id="issuers" value="0,1,2,3,4" />
+            </label>
+            <label>
+                <input type="checkbox" id="checkIdValidity" checked /> Verify the proof and require that the ID has not
+                expired
+            </label>
+            <button id="send">Send request</button>
+        </fieldset>
+
+        <h3>Log</h3>
+        <div id="log"></div>
+    </body>
+</html>
