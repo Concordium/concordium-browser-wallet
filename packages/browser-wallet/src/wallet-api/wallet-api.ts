@@ -34,6 +34,7 @@ import * as JSONBig from 'json-bigint';
 import { stringify } from './util';
 import { BWGRPCTransport } from './gRPC-transport';
 import {
+    sanitizeAccountAddress,
     sanitizeAddCIS2TokensInput,
     sanitizeRequestIdProofInput,
     sanitizeSendTransactionInput,
@@ -194,7 +195,7 @@ class WalletApi extends EventEmitter implements IWalletApi {
         const response = await this.messageHandler.sendMessage<MessageStatusWrapper<string>>(
             MessageType.SendSponsoredTransaction,
             {
-                accountAddress,
+                accountAddress: AccountAddress.toBase58(sanitizeAccountAddress(accountAddress)),
                 transaction: stringify(Transaction.toJSON(transaction)),
                 schema: contractSchema,
             }
