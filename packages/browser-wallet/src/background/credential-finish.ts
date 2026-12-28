@@ -10,7 +10,8 @@ export function createCredentialFinishHandler<T>(
     return (input, sender, respond) => {
         const complete = async () => {
             if (!sender.url) return { success: false, message: 'Missing sender URL' };
-            const decision = await check(input, sender);
+            const decision = await check(input, sender).catch(() => undefined);
+            if (!decision) return { success: false, message: 'Could not verify site permission' };
             if (!decision.run) return decision.response;
             await finish(input.payload);
             return { success: true };

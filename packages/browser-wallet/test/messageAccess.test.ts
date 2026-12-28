@@ -101,6 +101,15 @@ describe('Shared background and popup listeners', () => {
         expect(listeners.size).toBe(0);
     });
 
+    it('lets a fullscreen wallet tab reopen the popup through the ordinary listener', () => {
+        const openPopup = jest.fn();
+        handlers.handleMessage(createMessageTypeFilter(InternalMessageType.OpenPopup), openPopup);
+        const fullscreen = { id, origin, url: `${origin}/popup.html?navTo=home#fullscreen`, tab };
+        const request = new WalletMessage(InternalMessageType.OpenPopup);
+        deliver(fullscreen, request);
+        expect(openPopup).toHaveBeenCalledWith(request, fullscreen, respond);
+    });
+
     it('requires matching extension identity and context even without a tab', () => {
         const handler = jest.fn();
         handlers.handleMessage(filter, handler);

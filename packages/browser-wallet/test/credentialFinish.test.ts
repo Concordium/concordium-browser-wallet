@@ -50,7 +50,7 @@ describe('Web3 ID credential completion', () => {
         await expect(invoke({})).resolves.toMatchObject({ success: false });
         expect(check).not.toHaveBeenCalled();
         check.mockRejectedValue(new Error('Check failed'));
-        await expect(invoke()).resolves.toMatchObject({ success: false });
+        await expect(invoke()).resolves.toEqual({ success: false, message: 'Could not verify site permission' });
         expect(finish).not.toHaveBeenCalled();
     });
 
