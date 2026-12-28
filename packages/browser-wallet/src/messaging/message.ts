@@ -55,6 +55,7 @@ export enum InternalMessageType {
     OpenPopup = 'I_OpenPopup',
     SignCIS3Message = 'I_SignCIS3Message',
     MemoryStore = 'I_MemoryStore',
+    SwitchAccount = 'I_SwitchAccount',
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -74,7 +75,7 @@ class CorrelationMessage extends BaseMessage {
  * Used for broadcasting from extension to browser tabs (content/inject).
  */
 export class WalletEvent extends BaseMessage {
-    constructor(public eventType: EventType, public payload?: Payload) {
+    constructor(public eventType: EventType, public payload?: Payload, public targetOrigin?: string) {
         super();
     }
 }

@@ -1,4 +1,5 @@
 /* eslint-disable max-classes-per-file */
+import { v4 as uuidv4 } from 'uuid';
 import { EventType } from '@concordium/browser-wallet-api-helpers';
 import {
     BaseMessage,
@@ -166,9 +167,12 @@ export class ContentMessageHandler {
         });
 
         // Propagate events from extension -> inject
-        chrome.runtime.onMessage.addListener((msg) => {
-            if (isEvent(msg)) {
-                window.postMessage(msg);
+        const documentToken = uuidv4();
+        chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
+            if (msg?.querySiteDocument === true) {
+                respond(documentToken);
+            } else if (isEvent(msg) && (!msg.targetOrigin || msg.targetOrigin === window.location.origin)) {
+                window.postMessage(msg, msg.targetOrigin ?? '/');
             }
         });
     }
@@ -256,10 +260,11 @@ export class ExtensionsMessageHandler extends BaseMessageHandler<WalletMessage> 
      */
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     public async broadcastToUrl(type: EventType, tabUrl: string, payload?: any): Promise<void[]> {
-        const tabsRestrictedToUrl = await chrome.tabs.query({ url: `${tabUrl}/*` });
+        const { origin } = new URL(tabUrl);
+        const tabsRestrictedToUrl = await chrome.tabs.query({});
         const sendToTabsPromises = tabsRestrictedToUrl
-            .filter((tab) => tab.id !== undefined)
-            .map((t) => this.sendEventToTab(t.id as number, new WalletEvent(type, payload)));
+            .filter((tab) => tab.id !== undefined && tab.url && new URL(tab.url).origin === origin)
+            .map((t) => this.sendEventToTab(t.id as number, new WalletEvent(type, payload, origin)));
         return Promise.all(sendToTabsPromises);
     }
 
@@ -309,7 +314,8 @@ export class ExtensionsMessageHandler extends BaseMessageHandler<WalletMessage> 
         try {
             const response = chrome.tabs.sendMessage(
                 tabId,
-                event
+                event,
+                { frameId: 0 }
                 // type returned from type definition is wrong compared to documentation: https://developer.chrome.com/docs/extensions/reference/tabs/#method-sendMessage
             ) as unknown as Promise<void>;
             await response;

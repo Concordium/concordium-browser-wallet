@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
+import { useTranslation } from 'react-i18next';
 import Globe from '@assets/svgX/UiKit/Interface/globe-world.svg';
 import Indicator from '@assets/svgX/UiKit/Custom/indicator-horisontal-s.svg';
 import { useAtomValue } from 'jotai';
@@ -11,6 +12,7 @@ import { relativeRoutes } from '@popup/popupX/constants/routes';
 
 type Props = {
     hideConnection?: boolean;
+    onOpen?: () => void;
 };
 
 interface ConnectionLocation extends Location {
@@ -21,8 +23,8 @@ interface ConnectionLocation extends Location {
     };
 }
 
-export default function Connection({ hideConnection }: Props) {
-    const [isAccountConnectedToSite, setAccountConnectedToSite] = useState<boolean>();
+export default function Connection({ hideConnection, onOpen }: Props) {
+    const { t } = useTranslation('x', { keyPrefix: 'header.accountSelector' });
     const allowlist = useAtomValue(storedAllowlistAtom);
     const { pathname, state } = useLocation() as ConnectionLocation;
     const currentOpenTabUrl = useCurrentOpenTabUrl();
@@ -31,16 +33,21 @@ export default function Connection({ hideConnection }: Props) {
     const accountAddress = selectedCred?.address;
     const waitingForConnection = pathname.includes(relativeRoutes.prompt.connectionRequest.path);
 
-    useEffect(() => {
-        if (accountAddress && !allowlist.loading && url) {
-            const allowlistForUrl = allowlist.value[url];
-            setAccountConnectedToSite(allowlistForUrl?.includes(accountAddress) ?? false);
-        }
-    }, [accountAddress, allowlist, url]);
-
+    const isAccountConnectedToSite = !!(
+        url &&
+        accountAddress &&
+        !allowlist.loading &&
+        allowlist.value[url]?.includes(accountAddress)
+    );
     return (
-        <div className={clsx('main-header__connection', { hidden: hideConnection })}>
-            <div className="main-header__connection_info">
+        <button
+            type="button"
+            disabled={!onOpen || waitingForConnection}
+            onClick={onOpen}
+            aria-label={t('site')}
+            className={clsx('main-header__connection', { hidden: hideConnection })}
+        >
+            <span className="main-header__connection_info">
                 <Globe />
                 <span
                     className={clsx('connection_status', {
@@ -50,7 +57,7 @@ export default function Connection({ hideConnection }: Props) {
                 >
                     <Indicator />
                 </span>
-            </div>
-        </div>
+            </span>
+        </button>
     );
 }
