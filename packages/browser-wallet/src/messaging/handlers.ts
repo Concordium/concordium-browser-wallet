@@ -17,6 +17,29 @@ import {
 type Unsubscribe = () => void;
 type MessageFilter<M extends BaseMessage> = (msg: M) => boolean;
 
+const publicTypes = new Set<string>(Object.values(MessageType));
+const internalTypes = new Set<string>(Object.values(InternalMessageType));
+
+function isPublicRequest(msg: unknown): msg is WalletMessage & { messageType: MessageType } {
+    return (
+        isMessage(msg) &&
+        publicTypes.has(msg.messageType) &&
+        typeof msg.correlationId === 'string' &&
+        msg.correlationId.length > 0
+    );
+}
+
+function canDispatch(msg: WalletMessage, sender: chrome.runtime.MessageSender): boolean {
+    if (sender.id !== chrome.runtime.id) return false;
+    if (isPublicRequest(msg)) return true;
+    if (!internalTypes.has(msg.messageType)) return false;
+
+    // Content scripts share our extension ID. Conversely, the wallet's fullscreen page and
+    // separate prompt windows can have a tab. Use Chrome's sender URL and origin instead.
+    const root = chrome.runtime.getURL('/');
+    return !!sender.url?.startsWith(root) && (sender.origin === undefined || sender.origin === root.slice(0, -1));
+}
+
 export type PostMessageHandler<M extends BaseMessage | unknown = WalletResponse | WalletEvent> = (message: M) => void;
 
 export type ExtensionMessageHandler<M extends BaseMessage | unknown = WalletMessage> = (
@@ -148,9 +171,9 @@ export class ContentMessageHandler {
     }
 
     private setupMessageBridge() {
-        // Propagate messages from inject -> extension
-        window.addEventListener('message', ({ data: msg }) => {
-            if (isMessage(msg)) {
+        // The page owns this channel. Only forward requests from the public wallet API.
+        window.addEventListener('message', ({ source, data: msg }: MessageEvent<unknown>) => {
+            if (source === window && isPublicRequest(msg)) {
                 chrome.runtime
                     .sendMessage(msg)
                     .then((response: WalletError | unknown) => {
@@ -283,8 +306,9 @@ export class ExtensionsMessageHandler extends BaseMessageHandler<WalletMessage> 
 
     private ensureHandlerArgs(handler: ExtensionMessageHandler): MessageHandler<WalletMessage> {
         return (msg, sender, respond) => {
-            if (sender === undefined || respond === undefined) {
-                throw new Error('Unreachable');
+            // Check before calling the handler, including the wrapper that consumes a one-shot listener.
+            if (!sender || !respond || !canDispatch(msg, sender)) {
+                return undefined;
             }
 
             return handler(msg, sender, respond);
