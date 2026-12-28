@@ -10,7 +10,8 @@ import { useAtomValue } from 'jotai';
 import { generatePath, useNavigate } from 'react-router-dom';
 import { absoluteRoutes } from '@popup/popupX/constants/routes';
 import { useAccountSwitch } from '@popup/shared/SiteAccountSwitch';
-import { credentialsAtomWithLoading, selectedAccountAtom } from '@popup/store/account';
+import { resolveSiteAccount } from '@shared/siteAccounts';
+import { credentialsAtomWithLoading, selectedAccountAtom, siteAccountsAtom } from '@popup/store/account';
 import { displayNameOrSplitAddress } from '@popup/shared/utils/account-helpers';
 import { useAccountInfo } from '@popup/shared/AccountInfoListenerContext';
 import { getPublicAccountAmounts, microCcdToCcd } from 'wallet-common-helpers';
@@ -155,7 +156,8 @@ export default function AccountSelector({ onUpdateSelectedAccount }: Props) {
     );
     const sorted = useMemo(() => filtered.sort(ascSort ? compareAsc : compareDesc), [filtered, ascSort]);
     const selected = credentials.find((credential) => credential.address === selectedAccount);
-    const active = approved?.find((address) => address === selectedAccount) ?? approved?.[0];
+    const recent = useAtomValue(siteAccountsAtom);
+    const active = resolveSiteAccount(approved, site && recent[site.origin], selectedAccount);
     function status(address: string) {
         if (!approved?.length) return undefined;
         if (address === active) return t('active');

@@ -12,7 +12,14 @@ import { popupMessageHandler } from '@popup/shared/message-handler';
 import { getIdentityProviders } from '@popup/shared/utils/wallet-proxy';
 import { logErrorMessage } from '@shared/utils/log-helpers';
 import { ConcordiumGRPCClient, ConcordiumGRPCWebClient } from '@concordium/web-sdk';
-import { storedAllowlist, storedCredentials } from '@shared/storage/access';
+import {
+    storedAllowlist,
+    storedCredentials,
+    storedSiteAccounts,
+    storedCurrentNetwork,
+    storedSelectedAccount,
+} from '@shared/storage/access';
+import { reconcileSites } from '@shared/siteAccounts';
 import { GRPCTIMEOUT, mainnet, customnet } from '@shared/constants/networkConfiguration';
 import { atomWithChromeStorage } from './utils';
 import { selectedAccountAtom } from './account';
@@ -36,39 +43,49 @@ const storedNetworkConfigurationAtom = atomWithChromeStorage<NetworkConfiguratio
 export const networkConfigurationAtom = atom<NetworkConfiguration, NetworkConfiguration, Promise<void>>(
     (get) => get(storedNetworkConfigurationAtom),
     async (_, set, networkConfiguration) => {
-        const networkPromise = set(storedNetworkConfigurationAtom, networkConfiguration);
-        const identityPromise = set(selectedIdentityIndexAtom, 0);
-        const credentials = await storedCredentials.get(networkConfiguration.genesisHash);
+        await navigator.locks.request('wallet-site-accounts', async () => {
+            const oldNetwork = await storedCurrentNetwork.get();
+            const previous = oldNetwork ? await storedAllowlist.get() : undefined;
+            if (previous) {
+                await storedSiteAccounts.set(
+                    reconcileSites(previous, await storedSiteAccounts.get(), await storedSelectedAccount.get())
+                );
+            }
+            const networkPromise = set(storedNetworkConfigurationAtom, networkConfiguration);
+            const identityPromise = set(selectedIdentityIndexAtom, 0);
+            const credentials = await storedCredentials.get(networkConfiguration.genesisHash);
 
-        const selectedAccount = credentials?.length ? credentials[0]?.address : undefined;
-        const accountPromise = set(selectedAccountAtom, selectedAccount);
+            const selectedAccount = credentials?.length ? credentials[0]?.address : undefined;
+            const accountPromise = set(selectedAccountAtom, selectedAccount);
 
-        // As identity providers are different per network, we must also reset the list of cached
-        // identity providers when the network configuration is changed.
-        const identityProviders = await getIdentityProviders().catch(() => {
-            logErrorMessage('Unable to update identity provider list');
-        });
-        const identityProviderPromise = set(identityProvidersAtom, identityProviders || []);
+            // As identity providers are different per network, we must also reset the list of cached
+            // identity providers when the network configuration is changed.
+            const identityProviders = await getIdentityProviders().catch(() => {
+                logErrorMessage('Unable to update identity provider list');
+            });
+            const identityProviderPromise = set(identityProvidersAtom, identityProviders || []);
 
-        // Wait for all the derived state of a network change to be done before broadcasting
-        await Promise.all([networkPromise, identityPromise, accountPromise, identityProviderPromise]);
+            // Wait for all the derived state of a network change to be done before broadcasting
+            await Promise.all([networkPromise, identityPromise, accountPromise, identityProviderPromise]);
 
-        const allowlist = await storedAllowlist.get();
-        popupMessageHandler.broadcast(EventType.ChainChanged, networkConfiguration.genesisHash, {
-            requireWhitelist: false,
-            nonWhitelistedTabCallback: ({ url }) => {
-                if (!url || !allowlist || !allowlist[url]) {
-                    return;
-                }
-
-                // If tab has any account connected, send account changed event, otherwise account disconnected.
-                const firstConnectedAccount = allowlist[url].length > 0 ? allowlist[url][0] : undefined;
-                if (firstConnectedAccount) {
-                    popupMessageHandler.broadcastToUrl(EventType.AccountChanged, url, firstConnectedAccount);
+            const allowlist = (await storedAllowlist.get()) ?? {};
+            const history = reconcileSites(
+                allowlist,
+                await storedSiteAccounts.get(),
+                selectedAccount,
+                credentials?.map((c) => c.address) ?? []
+            );
+            await storedSiteAccounts.set(history);
+            // Finish the chain notification before publishing accounts, once per origin rather than once per tab.
+            await popupMessageHandler.broadcastChainChange(networkConfiguration.genesisHash);
+            for (const origin of new Set([...Object.keys(previous ?? {}), ...Object.keys(allowlist)])) {
+                const next = history[origin]?.[0];
+                if (next) {
+                    await popupMessageHandler.broadcastToUrl(EventType.AccountChanged, origin, next);
                 } else {
-                    popupMessageHandler.broadcastToUrl(EventType.AccountDisconnected, url);
+                    await popupMessageHandler.broadcastToUrl(EventType.AccountDisconnected, origin);
                 }
-            },
+            }
         });
     }
 );

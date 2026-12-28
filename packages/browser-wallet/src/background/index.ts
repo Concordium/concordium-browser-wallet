@@ -13,9 +13,12 @@ import {
     storedAcceptedTerms,
     storedAllowlist,
     storedCurrentNetwork,
+    storedCredentials,
+    storedSiteAccounts,
     storedSelectedAccount,
 } from '@shared/storage/access';
 
+import { resolveSiteAccount } from '@shared/siteAccounts';
 import { mainnet, stagenet, testnet } from '@shared/constants/networkConfiguration';
 import { ChromeStorageKey, NetworkConfiguration } from '@shared/storage/types';
 import { getTermsAndConditionsConfig } from '@shared/utils/network-helpers';
@@ -247,7 +250,7 @@ const runIfAccountIsAllowlisted: RunCondition<MessageStatusWrapper<undefined>> =
 
     if (sender.url !== undefined) {
         const allowlistedAccounts = allowlist[new URL(sender.url).origin];
-        if (allowlistedAccounts.includes(accountAddress)) {
+        if (allowlistedAccounts?.includes(accountAddress)) {
             return { run: true };
         }
     }
@@ -294,35 +297,18 @@ const ensureTransactionPayloadParse: RunCondition<MessageStatusWrapper<undefined
     return { run: true };
 };
 
-// TODO change this to find most recently selected account
-/**
- * Finds the most prioritized account that is connected to the provided site.
- * The priority is defined as:
- * 1. If the selected account is connected, then that is returned.
- * 1. The first account other than the selected account that is connected to the site. The order here
- * is defined by the order of the entries in the stored allowlist entry.
- * @param url the site to find an account that is connected to
- * @returns the highest priority account address that is connected to the site with the provided URL.
- */
 async function findPrioritizedAccountConnectedToSite(url: string): Promise<string | undefined> {
-    const urlOrigin = new URL(url).origin;
-    const selectedAccount = await storedSelectedAccount.get();
-    const allowlist = await storedAllowlist.get();
-
-    if (!selectedAccount || !allowlist) {
-        return undefined;
-    }
-
-    const connectedAccounts = allowlist[urlOrigin] ?? [];
-    if (connectedAccounts.includes(selectedAccount)) {
-        return selectedAccount;
-    }
-
-    if (connectedAccounts.length > 0) {
-        return connectedAccounts[0];
-    }
-
-    return undefined;
+    const { origin } = new URL(url);
+    const network = await getGenesisHash();
+    const [selected, grants, recent, credentials] = await Promise.all([
+        storedSelectedAccount.get(),
+        storedAllowlist.get(),
+        storedSiteAccounts.get(),
+        storedCredentials.get(network),
+    ]);
+    if (!selected || network !== (await getGenesisHash()) || (await isWalletLocked())) return undefined;
+    const valid = grants?.[origin]?.filter((address) => credentials?.some((c) => c.address === address));
+    return resolveSiteAccount(valid, recent?.[origin], selected);
 }
 
 /**

@@ -28,6 +28,7 @@ import {
     storedVerifiableCredentials,
     storedVerifiableCredentialSchemas,
     storedAllowlist,
+    storedSiteAccounts,
     storedVerifiableCredentialMetadata,
     sessionVerifiableCredentials,
     sessionVerifiableCredentialMetadataUrls,
@@ -73,6 +74,7 @@ const accessorMap: Record<ChromeStorageKey, StorageAccessor<any>> = {
     [ChromeStorageKey.VerifiableCredentialSchemas]: storedVerifiableCredentialSchemas,
     [ChromeStorageKey.VerifiableCredentialMetadata]: storedVerifiableCredentialMetadata,
     [ChromeStorageKey.Allowlist]: storedAllowlist,
+    [ChromeStorageKey.SiteAccounts]: storedSiteAccounts,
     [ChromeStorageKey.TemporaryVerifiableCredentials]: useIndexedStorage(sessionVerifiableCredentials, getGenesisHash),
     [ChromeStorageKey.TemporaryVerifiableCredentialMetadataUrls]: useIndexedStorage(
         sessionVerifiableCredentialMetadataUrls,

@@ -255,6 +255,17 @@ export class ExtensionsMessageHandler extends BaseMessageHandler<WalletMessage> 
             });
     }
 
+    public async broadcastChainChange(genesisHash: string) {
+        const tabs = await chrome.tabs.query({});
+        await Promise.all(
+            tabs.map(({ id }) =>
+                id === undefined
+                    ? undefined
+                    : this.sendEventToTab(id, new WalletEvent(EventType.ChainChanged, genesisHash))
+            )
+        );
+    }
+
     /**
      * Broadcast event of a specific type with an optional payload to open tabs with the provided URL.
      */

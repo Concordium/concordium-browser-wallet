@@ -58,11 +58,11 @@ const provider = await detectConcordiumProvider();
 const accountAddress = await provider.connect();
 ```
 
-N.B. In the current version, if the dApp is already allowlisted, but not by the currently selected account, the returned account will not actually be the most recently selected account, but instead the oldest account that has allowlisted the dApp.
+Selection is remembered separately for each origin and network. Switching to another account for a different site leaves this connection unchanged. On upgrade the wallet uses the previously selected account if approved, then the first approved account.
 
 ### getMostRecentlySelectedAccount
 
-To get the most recently selected account, or to check whether the wallet is connected without using connect, the `getMostRecentlySelectedAccount` can be invoked. The method returns a `Promise` resolving with the address of the most recently selected account in the wallet, or with undefined if the wallet is locked or there are no connected accounts in the wallet.
+Use `getMostRecentlySelectedAccount()` to read the active account for this origin on the selected network without opening a permission prompt. It resolves to `undefined` when locked or when no account is connected.
 
 ```typescript
 const provider = await detectConcordiumProvider();
@@ -94,7 +94,7 @@ const provider = await detectConcordiumProvider();
 const genesisHash = await provider.getSelectedChain();
 ```
 
-N.B. In the current version, if the currently selected account has not allowlisted the dApp, the returned account will not actually be the most recently selected account, but instead the oldest account that has allowlisted the dApp.
+The order of the approved addresses does not indicate which account is active. Use `getMostRecentlySelectedAccount()` and listen for `accountChanged`. Removing the active account selects the most recently used remaining approval, falling back to the first valid approval.
 
 ### sendTransaction
 

@@ -213,6 +213,10 @@ const indexedStoredAllowlist = makeIndexedStorageAccessor<Record<string, string[
     ChromeStorageKey.Allowlist
 );
 export const storedAllowlist = useIndexedStorage(indexedStoredAllowlist, getGenesisHash);
+export const storedSiteAccounts = useIndexedStorage(
+    makeIndexedStorageAccessor<Record<string, string[]>>('local', ChromeStorageKey.SiteAccounts),
+    getGenesisHash
+);
 export const storedLog = makeStorageAccessor<Log[]>('local', ChromeStorageKey.Log);
 
 export const sessionOpenPrompt = makeStorageAccessor<boolean>('session', ChromeStorageKey.OpenPrompt);

@@ -2,14 +2,21 @@ import { EventType } from '@concordium/browser-wallet-api-helpers';
 import { ExtensionMessageHandler } from '@messaging';
 import { AccountSwitch, activeSiteTab, planSwitch, sameSiteTab } from '@shared/siteSwitch';
 import { ChromeStorageKey, NetworkConfiguration, WalletCredential } from '@shared/storage/types';
+import { SiteNetworks, reconcileSites, remember } from '@shared/siteAccounts';
 import bgMessageHandler from './message-handler';
 import { memoryStoreAccess, MemoryStoreKeys } from './memory-store';
 
 async function commitSwitch(request: AccountSwitch): Promise<boolean> {
     const { address, genesisHash, site } = request;
     if (site && !sameSiteTab(site, await activeSiteTab())) return false;
-    const { NetworkConfiguration: networkKey, Credentials, Allowlist, SelectedAccount } = ChromeStorageKey;
-    const values = await chrome.storage.local.get([networkKey, Credentials, Allowlist, SelectedAccount]);
+    const {
+        NetworkConfiguration: networkKey,
+        Credentials,
+        Allowlist,
+        SelectedAccount,
+        SiteAccounts,
+    } = ChromeStorageKey;
+    const values = await chrome.storage.local.get([networkKey, Credentials, Allowlist, SelectedAccount, SiteAccounts]);
     const network: NetworkConfiguration | undefined = values[networkKey];
     const credentials: WalletCredential[] = values[Credentials]?.[genesisHash] ?? [];
     if (
@@ -22,7 +29,14 @@ async function commitSwitch(request: AccountSwitch): Promise<boolean> {
 
     const all: Record<string, Record<string, string[]>> = values[Allowlist] ?? {};
     const grants = all[genesisHash] ?? {};
-    const plan = planSwitch(request, site && grants[site.origin], values[SelectedAccount]);
+    const histories: SiteNetworks = values[SiteAccounts] ?? {};
+    const history = reconcileSites(
+        grants,
+        histories[genesisHash],
+        values[SelectedAccount],
+        credentials.map((c) => c.address)
+    );
+    const plan = planSwitch(request, site && grants[site.origin], site && history[site.origin]?.[0]);
     if (!plan) return false;
 
     // One storage change wakes the existing Jotai listeners. Do not also broadcast from selectedAccountAtom.
@@ -30,6 +44,10 @@ async function commitSwitch(request: AccountSwitch): Promise<boolean> {
     if (site && plan.grants) {
         update[Allowlist] = { ...all, [genesisHash]: { ...grants, [site.origin]: plan.grants } };
     }
+    if (site && request.action !== 'wallet') {
+        history[site.origin] = remember(history[site.origin] ?? [], address);
+    }
+    update[SiteAccounts] = { ...histories, [genesisHash]: history };
     await chrome.storage.local.set(update);
     if (site && plan.notify) {
         const latest = await chrome.storage.local.get([networkKey, Allowlist, SelectedAccount]);

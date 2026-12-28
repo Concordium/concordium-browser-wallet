@@ -8,12 +8,11 @@ import AccountInfoListenerContextProvider, { useAccountInfo } from '@popup/share
 import { displayNameOrSplitAddress, useIdentityName } from '@popup/shared/utils/account-helpers';
 import { Checkbox } from '@popup/popupX/shared/Form/Checkbox';
 import { displayAsCcd } from 'wallet-common-helpers';
-import { useAtom, useAtomValue } from 'jotai';
-import { credentialsAtom, selectedAccountAtom, storedAllowlistAtom } from '@popup/store/account';
+import { useAtomValue } from 'jotai';
+import { credentialsAtom, storedAllowlistAtom } from '@popup/store/account';
+import { networkConfigurationAtom } from '@popup/store/settings';
 import { handleAllowlistEntryUpdate } from '@popup/pages/Allowlist/util';
 import { useNavigate, useParams } from 'react-router-dom';
-import { popupMessageHandler } from '@popup/shared/message-handler';
-import { EventType } from '@concordium/browser-wallet-api-helpers';
 import ConcordiumLogo from '@assets/svgX/concordium-logo.svg';
 import TrashCan from '@assets/svgX/UiKit/MenuNavigation/menu-trash-can-garbage-delete.svg';
 import Button from '@popup/popupX/shared/Button';
@@ -101,8 +100,8 @@ function EditAllowlist() {
     const { t } = useTranslation('x', { keyPrefix: 'connectedSites' });
     const nav = useNavigate();
     const { serviceName } = useParams<{ serviceName: string }>();
-    const [allowListLoading, setAllowList] = useAtom(storedAllowlistAtom);
-    const selectedAccount = useAtomValue(selectedAccountAtom);
+    const allowListLoading = useAtomValue(storedAllowlistAtom);
+    const { genesisHash } = useAtomValue(networkConfigurationAtom);
 
     if (!serviceName) {
         throw new Error('Invalid URL - the service name should be part of the URL.');
@@ -114,17 +113,6 @@ function EditAllowlist() {
 
     const decodedServiceName = decodeURIComponent(serviceName);
 
-    async function removeService(serviceNameToRemove: string, allowlist: Record<string, string[]>) {
-        const updatedAllowlist = { ...allowlist };
-        const disconnectedAccounts = [...updatedAllowlist[serviceNameToRemove]];
-        delete updatedAllowlist[serviceNameToRemove];
-        await setAllowList(updatedAllowlist);
-
-        for (const account of disconnectedAccounts) {
-            popupMessageHandler.broadcastToUrl(EventType.AccountDisconnected, serviceNameToRemove, account);
-        }
-    }
-
     return (
         <Page className="allowlist-edit-x">
             <Page.Top heading={t('allowlistEdit')} />
@@ -133,15 +121,7 @@ function EditAllowlist() {
                 <Card type="transparent">
                     <AllowlistEntryView
                         initialSelectedAccounts={allowListLoading.value[decodedServiceName]}
-                        onChange={(accounts) =>
-                            handleAllowlistEntryUpdate(
-                                decodedServiceName,
-                                allowListLoading.value,
-                                accounts,
-                                setAllowList,
-                                selectedAccount
-                            )
-                        }
+                        onChange={(accounts) => handleAllowlistEntryUpdate(decodedServiceName, genesisHash, accounts)}
                     />
                 </Card>
                 <Button.IconText
@@ -149,7 +129,7 @@ function EditAllowlist() {
                     icon={<TrashCan />}
                     label={t('remove')}
                     onClick={() =>
-                        removeService(decodedServiceName, allowListLoading.value).then(() =>
+                        handleAllowlistEntryUpdate(decodedServiceName, genesisHash).then(() =>
                             nav(absoluteRoutes.settings.accounts.connectedSites.path)
                         )
                     }
