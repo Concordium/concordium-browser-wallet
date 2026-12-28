@@ -6,6 +6,10 @@
 
 -   Show consent messages in V1 proof requests, and reject invalid V1 requests back to the dApp
 
+### Fixed
+
+-   Offer a retry when Activity fails to load and ignore late results after account or network changes.
+
 ## 2.12.2
 
 ### Updated

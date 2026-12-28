@@ -41,6 +41,8 @@ const t = {
     withFee: 'with fee {{value}}',
     from: 'from {{value}}',
     list: {
+        loading: 'Loading activity…',
+        retry: 'Retry',
         noTransactions: 'This account has no transactions yet.',
         error: 'Unable to retrieve transaction history',
         requestCcd: 'Request CCD',
