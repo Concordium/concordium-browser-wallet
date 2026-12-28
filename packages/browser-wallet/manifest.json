@@ -11,6 +11,7 @@
         }
     ],
     "host_permissions": ["<all_urls>"],
+    "optional_permissions": ["nativeMessaging"],
     "permissions": ["tabs", "activeTab", "storage", "scripting", "webRequest", "alarms"],
     "background": {
         "service_worker": "entryPoint!src/background/index.ts"
