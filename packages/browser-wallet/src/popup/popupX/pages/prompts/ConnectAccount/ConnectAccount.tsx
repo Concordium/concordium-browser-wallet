@@ -14,6 +14,7 @@ import { credentialsAtomWithLoading, storedAllowlistAtom } from '@popup/store/ac
 import { WalletCredential } from '@shared/storage/types';
 import { displaySplitAddressShort, useIdentityName } from '@popup/shared/utils/account-helpers';
 import { handleAllowlistEntryUpdate } from '@popup/pages/Allowlist/util';
+import { updateSelection } from './selection';
 
 function compareAsc(left: WalletCredential, right: WalletCredential): number {
     if (left.credName === '' && right.credName !== '') {
@@ -61,9 +62,11 @@ function SearchGroup({
 
 function AccountRow({
     credential,
+    checked,
     addRemoveAccount,
 }: {
     credential: WalletCredential;
+    checked: boolean;
     addRemoveAccount(checked: boolean, accountAddress: string): void;
 }) {
     const { credName, address } = credential;
@@ -72,6 +75,7 @@ function AccountRow({
     return (
         <Card.Row>
             <Checkbox
+                checked={checked}
                 onChange={(e: ChangeEvent<HTMLInputElement>) => {
                     addRemoveAccount(e.target.checked, address);
                 }}
@@ -116,11 +120,7 @@ export default function ConnectAccount({ onAllow, onReject }: Props) {
     useEffect(() => onClose(onReject), [onClose, onReject]);
 
     const addRemoveAccount = (checked: boolean, accountAddress: string) => {
-        if (checked) {
-            setAccountsToAdd([...accountsToAdd, accountAddress]);
-        } else {
-            setAccountsToAdd(accountsToAdd.filter((a) => a === accountAddress));
-        }
+        setAccountsToAdd((current) => updateSelection(current, accountAddress, checked));
     };
 
     return (
@@ -143,6 +143,7 @@ export default function ConnectAccount({ onAllow, onReject }: Props) {
                             <AccountRow
                                 key={credential.credId}
                                 credential={credential}
+                                checked={accountsToAdd.includes(credential.address)}
                                 addRemoveAccount={addRemoveAccount}
                             />
                         ))}
