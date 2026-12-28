@@ -129,6 +129,7 @@ function EditAllowlist() {
         <Page className="allowlist-edit-x">
             <Page.Top heading={t('allowlistEdit')} />
             <Page.Main>
+                <Text.MainRegular className="site-origin">{decodedServiceName}</Text.MainRegular>
                 <Text.Capture>{t('allowlistInfo')}</Text.Capture>
                 <Card type="transparent">
                     <AllowlistEntryView
