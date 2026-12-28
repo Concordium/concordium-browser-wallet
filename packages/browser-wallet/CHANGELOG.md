@@ -8,7 +8,7 @@
 
 ### Fixed
 
--   Keep token visibility and addition dates per account and network. Ignore stale PLT discoveries and preserve manual edits.
+-   Keep token visibility and addition dates per account and network. Ignore stale PLT discoveries and preserve manual edits. Confirm changes only after saving and report failed writes.
 
 ## 2.12.2
 

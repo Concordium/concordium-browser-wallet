@@ -37,6 +37,7 @@ import { useGenericToast } from '@popup/popupX/shared/utils/hooks';
 import { SearchTokenDetails } from '@popup/popupX/pages/ManageTokens';
 import { getPltToken } from '@popup/shared/utils/wallet-proxy';
 import { useSelectedAccountInfo } from '@popup/shared/AccountInfoListenerContext/AccountInfoListenerContext';
+import useTokenWrite from './useTokenWrite';
 
 type LoadedTokens = ContractTokenDetails & { status: ChoiceStatus };
 
@@ -90,6 +91,7 @@ function AddToken({ account }: { account: string }) {
     const [loadedTokens, setLoadedTokens] = useState<LoadedTokens[]>([]);
     const [filteredTokens, setFilteredTokens] = useState<LoadedTokens[]>([]);
     const toast = useGenericToast();
+    const write = useTokenWrite(account, () => toast(t('saveError')));
     const form = useForm<FormValues>({
         defaultValues: { nameOrIndex: '', tokenId: '' },
     });
@@ -303,9 +305,14 @@ function AddToken({ account }: { account: string }) {
             }, initialTokens)
             .map(({ id, metadata, metadataLink }) => ({ id, metadata, metadataLink }));
 
-        setAccountTokens({ contractIndex: tokenContractKey, newTokens });
-        toast('Token list updated');
-        nav(absoluteRoutes.home.manageTokenList.path);
+        return write(
+            'save',
+            () => setAccountTokens({ contractIndex: tokenContractKey, newTokens }),
+            () => {
+                toast(t('updated'));
+                nav(absoluteRoutes.home.manageTokenList.path);
+            }
+        );
     };
 
     const haveTokens = contractTokens.length || 0;
@@ -364,5 +371,5 @@ export default function AddTokenRoot() {
     const account = useAtomValue(selectedAccountAtom);
     if (!account) return null;
 
-    return <AddToken account={account} />;
+    return <AddToken key={account} account={account} />;
 }
