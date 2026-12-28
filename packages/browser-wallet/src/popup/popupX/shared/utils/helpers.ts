@@ -40,15 +40,23 @@ export function formatTokenAmount(amount: bigint, decimals = 0, minDecimals = 2,
     return balanceFormatter.format(`${integer}.${fraction}`);
 }
 
+/**
+ * Validate the entire input before removing grouping. The formatter uses en-US, so
+ * "1,250.50" is valid but interpreting "1,50" as 150 would change the user's amount.
+ */
+export function normalizeTokenAmount(value: string, decimals = 0): string | undefined {
+    if (!/^(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d+)?$/.test(value)) return undefined;
+    const [, fraction = ''] = value.split('.');
+    if (fraction.length > decimals) return undefined;
+    return removeNumberGrouping(value);
+}
+
 /** An inverse of {@linkcode formatTokenAmount}, parsing formatted balances */
 export function parseTokenAmount(amount: string, decimals = 0): bigint {
-    // Remove grouping separators (e.g., commas)
-    const sanitizedAmount = removeNumberGrouping(amount);
-    const parts = sanitizedAmount.split('.');
-    const integerPart = parts[0] || '0';
-    const fractionPart = parts[1] ? parts[1].padEnd(decimals, '0') : ''.padEnd(decimals, '0');
-    const combined = integerPart + fractionPart;
-    return BigInt(combined);
+    const normalized = normalizeTokenAmount(amount, decimals);
+    if (normalized === undefined) throw new Error('Invalid token amount');
+    const [integer, fraction = ''] = normalized.split('.');
+    return BigInt(integer + fraction.padEnd(decimals, '0'));
 }
 
 /** {@linkcode formatTokenAmount} for CCD + 2 minimum decimals */

@@ -6,6 +6,10 @@
 
 -   Show consent messages in V1 proof requests, and reject invalid V1 requests back to the dApp
 
+### Fixed
+
+-   Start Send with an empty amount and reject invalid grouping or excess precision before formatting or creating a transfer.
+
 ## 2.12.2
 
 ### Updated

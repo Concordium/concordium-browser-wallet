@@ -24,6 +24,7 @@ const t = {
             },
             validation: {
                 insufficientCcd: 'Not enough CCD in account to cover transaction fee',
+                invalidAmount: 'Use a decimal point and group thousands in threes, for example 1,250.50.',
                 incorrectDecimals: 'Token only allows for a precision of {{ num }} decimals',
             },
             memo: {

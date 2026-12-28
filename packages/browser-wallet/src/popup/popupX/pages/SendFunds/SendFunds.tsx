@@ -51,7 +51,7 @@ function SendFunds({ address }: SendFundsProps) {
         mode: 'all',
         defaultValues: {
             token: state ?? { tokenType: 'ccd' },
-            amount: '0.00',
+            amount: '',
         },
     });
     const accountInfo = useAccountInfo(credential);
@@ -78,7 +78,7 @@ function SendFunds({ address }: SendFundsProps) {
 
                 let tokenAmount: bigint;
                 try {
-                    tokenAmount = parseTokenAmount(amount, metadata.decimals);
+                    tokenAmount = parseTokenAmount(amount || '0', metadata.decimals);
                 } catch {
                     return undefined;
                 }
@@ -97,12 +97,19 @@ function SendFunds({ address }: SendFundsProps) {
                 return getFee(AccountTransactionType.Update, payload);
             }
             if (token?.tokenType === 'plt') {
+                if (metadata?.decimals === undefined) return undefined;
+                let tokenAmount: bigint;
+                try {
+                    tokenAmount = parseTokenAmount(amount || '0', metadata.decimals);
+                } catch {
+                    return undefined;
+                }
                 const ops = [
                     {
                         [TokenOperationType.Transfer]: {
                             amount: TokenAmountPlt.fromJSON({
-                                value: parseTokenAmount(amount, metadata?.decimals).toString(),
-                                decimals: metadata?.decimals || 0,
+                                value: tokenAmount.toString(),
+                                decimals: metadata.decimals,
                             }),
                             recipient: CborAccountAddress.fromAccountAddress(address),
                             memo: memo ? CborMemo.fromString(memo) : undefined,
@@ -135,7 +142,7 @@ function SendFunds({ address }: SendFundsProps) {
             return undefined;
         },
         logError,
-        [token, address, amount, memo, contractClient]
+        [token, address, amount, memo, contractClient, metadata?.decimals, getFee]
     );
 
     const [showConfirmationPage, setShowConfirmationPage] = useState(false);
