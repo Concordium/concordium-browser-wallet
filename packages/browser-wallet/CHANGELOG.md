@@ -4,6 +4,7 @@
 
 ### Added
 
+-   Add a development-only Agent Wallet review flow with local MCP, sponsored registry encoding and simulated CCD and PLT purchases.
 -   Show consent messages in V1 proof requests, and reject invalid V1 requests back to the dApp
 
 ## 2.12.2
