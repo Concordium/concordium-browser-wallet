@@ -4,6 +4,7 @@ import { abs } from 'wallet-common-helpers';
 import { Cis2TokensResponse, IdentityProvider, PltResponse } from '@shared/storage/types';
 import { storedCurrentNetwork } from '@shared/storage/access';
 import { logError } from '@shared/utils/log-helpers';
+import { finalSubmissionStatus } from './submissionStatus';
 import {
     BrowserWalletAccountTransaction,
     BrowserWalletTransaction,
@@ -341,20 +342,10 @@ export async function getCcdDrop(accountAddress: string): Promise<BrowserWalletA
     );
 }
 
-export async function getTransactionStatus(
-    tHash: string
-): Promise<{ status: TransactionStatus; cost: string } | undefined> {
-    const path = `/v0/submissionStatus/${tHash}`;
-    const {
-        data: { cost, outcome },
-    } = await (await getWalletProxy()).get(path);
-    const status = getTransactionStatusFromOutcome(outcome);
-
-    if ([status, cost].includes(undefined)) {
-        return undefined;
-    }
-
-    return { status, cost };
+export async function getTransactionStatus(tHash: string, explorerUrl: string) {
+    // Continue using the network on which the transaction was submitted, even after a switch.
+    const { data } = await axios.get(`/v0/submissionStatus/${tHash}`, { baseURL: explorerUrl, timeout: 15000 });
+    return finalSubmissionStatus(data);
 }
 
 export async function getCis2Tokens(

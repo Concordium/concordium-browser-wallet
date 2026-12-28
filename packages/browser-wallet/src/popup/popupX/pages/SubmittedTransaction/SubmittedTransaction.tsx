@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Location, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import CheckCircle from '@assets/svgX/check-circle.svg';
@@ -8,7 +8,6 @@ import Button from '@popup/popupX/shared/Button';
 import Page from '@popup/popupX/shared/Page';
 import { absoluteRoutes, transactionDetailsRoute } from '@popup/popupX/constants/routes';
 import Card from '@popup/popupX/shared/Card';
-import { useAsyncMemo } from 'wallet-common-helpers';
 import {
     AccountTransactionPayload,
     AccountTransactionSummary,
@@ -242,23 +241,10 @@ function TransactionStatus({ success }: TransactionStatusProps) {
     );
 }
 
-type FailureProps = {
-    message: string;
-};
-
-function Failure({ message }: FailureProps) {
-    return (
-        <>
-            <Cross className="submitted-tx__failed-icon" />
-            <Text.Capture>{message}</Text.Capture>
-        </>
-    );
-}
-
 type Status =
     | { type: 'success'; summary: SuccessSummary }
     | { type: 'failure'; summary: FailureSummary }
-    | { type: 'error'; message: string };
+    | { type: 'unknown' };
 
 export type SubmittedTransactionParams = {
     /** The transaction to show the status for */
@@ -272,39 +258,36 @@ export default function SubmittedTransaction() {
     const nav = useNavigate();
     const grpc = useAtomValue(grpcClientAtom);
 
-    const status = useAsyncMemo(
-        async (): Promise<Status> => {
-            if (transactionHash === undefined) {
-                throw new Error('Transaction not specified in url');
+    const [attempt, setAttempt] = useState(0);
+    const [result, setResult] = useState<{ hash: string; client: typeof grpc; status: Status }>();
+    const status = result && result.hash === transactionHash && result.client === grpc ? result.status : undefined;
+
+    useEffect(() => {
+        if (!transactionHash) return undefined;
+        let active = true;
+        const check = async (): Promise<Status> => {
+            const { summary } = await grpc.waitForTransactionFinalization(
+                TransactionHash.fromHexString(transactionHash),
+                TX_TIMEOUT
+            );
+            if (summary && isRejectTransaction(summary)) return { type: 'failure', summary };
+            if (
+                summary &&
+                isSuccessTransaction(summary) &&
+                summary.type === TransactionSummaryType.AccountTransaction
+            ) {
+                return { type: 'success', summary };
             }
-
-            try {
-                const outcome = await grpc.waitForTransactionFinalization(
-                    TransactionHash.fromHexString(transactionHash),
-                    TX_TIMEOUT
-                );
-
-                if (!outcome.summary) {
-                    throw Error('Unexpected transaction type');
-                }
-                if (isRejectTransaction(outcome.summary)) {
-                    return { type: 'failure', summary: outcome.summary };
-                }
-                if (
-                    isSuccessTransaction(outcome.summary) &&
-                    outcome.summary.type === TransactionSummaryType.AccountTransaction
-                ) {
-                    return { type: 'success', summary: outcome.summary };
-                }
-
-                throw Error('Unexpected transaction type');
-            } catch (e) {
-                return { type: 'error', message: (e as Error).message ?? `${e}` };
-            }
-        },
-        undefined,
-        [transactionHash, grpc]
-    );
+            return { type: 'unknown' };
+        };
+        const finish = (next: Status) => {
+            if (active) setResult({ hash: transactionHash, client: grpc, status: next });
+        };
+        check().then(finish, () => finish({ type: 'unknown' }));
+        return () => {
+            active = false;
+        };
+    }, [transactionHash, grpc, attempt]);
 
     if (transactionHash === undefined) {
         return <Navigate to={absoluteRoutes.home.path} />;
@@ -316,9 +299,20 @@ export default function SubmittedTransaction() {
                 {status?.type === undefined && <TransactionStatus />}
                 {status?.type === 'success' && <TransactionStatus success />}
                 {status?.type === 'failure' && <TransactionStatus success={false} />}
-                {status?.type === 'error' && <Failure message={status.message} />}
+                {status?.type === 'unknown' && (
+                    <div role="status">
+                        <Text.Capture>{t('unknown')}</Text.Capture>
+                        <Button.Main
+                            label={t('checkAgain')}
+                            onClick={() => {
+                                setResult(undefined);
+                                setAttempt((previous) => previous + 1);
+                            }}
+                        />
+                    </div>
+                )}
             </Card>
-            {status?.type !== undefined && status.type !== 'error' && (
+            {status?.type !== undefined && status.type !== 'unknown' && (
                 <Button.IconText
                     icon={<Arrow />}
                     label={t('detailsButton')}
