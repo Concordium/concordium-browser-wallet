@@ -8,8 +8,9 @@ const t = {
         success: 'Import successful',
         noCreds: 'However, no new credentials were found.',
         buttonDone: 'Done',
-        dragAndDropFile: 'Drag and drop\nyour Credentials file here',
-        error: 'Unable to import the chosen file. The file must be a backup created with the same seed phrase.',
+        importing: 'Importing credentials…',
+        dragAndDropFile: 'Drag and drop your credential backups here',
+        error: 'Could not import the backups. Check that all files are valid and use the same seed phrase and network.',
     },
     details: {
         title: 'Credential details',
