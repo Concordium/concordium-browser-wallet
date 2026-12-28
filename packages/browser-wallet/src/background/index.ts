@@ -28,6 +28,7 @@ import { sendCredentialHandler } from './credential-deployment';
 import { createIdProofHandler, runIfValidProof } from './id-proof';
 import { addIdpListeners, identityIssuanceHandler } from './identity-issuance';
 import bgMessageHandler from './message-handler';
+import { switchAccount } from './switchAccount';
 import { setupRecoveryHandler, startRecovery } from './recovery';
 import {
     forwardToPopup,
@@ -227,6 +228,7 @@ bgMessageHandler.handleMessage(createMessageTypeFilter(InternalMessageType.OpenP
 });
 
 bgMessageHandler.handleMessage(createMessageTypeFilter(InternalMessageType.MemoryStore), createMemoryStoreHandler);
+bgMessageHandler.handleMessage(createMessageTypeFilter(InternalMessageType.SwitchAccount), switchAccount);
 
 const NOT_WHITELISTED = 'Site is not whitelisted';
 

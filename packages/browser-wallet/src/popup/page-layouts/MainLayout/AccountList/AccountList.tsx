@@ -1,6 +1,7 @@
 import React, { forwardRef, KeyboardEventHandler, useCallback, useMemo, useState } from 'react';
 import clsx from 'clsx';
-import { useAtom, useAtomValue } from 'jotai';
+import { useAtomValue } from 'jotai';
+import { useAccountSwitch } from '@popup/shared/SiteAccountSwitch';
 import { useNavigate } from 'react-router-dom';
 import { ClassName, displayAsCcd } from 'wallet-common-helpers';
 import CopyButton from '@popup/shared/CopyButton';
@@ -134,26 +135,30 @@ type Props = ClassName & {
 
 const AccountList = forwardRef<HTMLDivElement, Props>(({ className, onSelect }, ref) => {
     const accounts = useAtomValue(credentialsAtom);
-    const [selectedAccount, setSelectedAccount] = useAtom(selectedAccountAtom);
+    const selectedAccount = useAtomValue(selectedAccountAtom);
+    const { select, prompt, error } = useAccountSwitch(onSelect);
     const nav = useNavigate();
     const { t } = useTranslation('mainLayout');
 
     return (
-        <EntityList<WalletCredential>
-            className={className}
-            onSelect={(a) => {
-                setSelectedAccount(a.address);
-                onSelect();
-            }}
-            onNew={() => nav(absoluteRoutes.home.account.add.path)}
-            entities={accounts}
-            getKey={(a) => a.address}
-            newText={t('accountList.new')}
-            ref={ref}
-            searchableKeys={['address', 'credName']}
-        >
-            {(a, checked) => <AccountListItem account={a} checked={checked} selected={a.address === selectedAccount} />}
-        </EntityList>
+        <>
+            {prompt}
+            {error}
+            <EntityList<WalletCredential>
+                className={className}
+                onSelect={(a) => select(a)}
+                onNew={() => nav(absoluteRoutes.home.account.add.path)}
+                entities={accounts}
+                getKey={(a) => a.address}
+                newText={t('accountList.new')}
+                ref={ref}
+                searchableKeys={['address', 'credName']}
+            >
+                {(a, checked) => (
+                    <AccountListItem account={a} checked={checked} selected={a.address === selectedAccount} />
+                )}
+            </EntityList>
+        </>
     );
 });
 

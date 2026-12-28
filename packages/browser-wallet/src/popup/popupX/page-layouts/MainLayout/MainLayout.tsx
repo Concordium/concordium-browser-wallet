@@ -61,6 +61,7 @@ function MainLayout() {
         <mainLayoutScrollContext.Provider value={{ setScroll }}>
             <div className="main-layout-x">
                 <Header
+                    canSelectAccount={showAccountSelector}
                     {...{ isScrolling, hideMenu, hideConnection, menuOpen, setMenuOpen, accountOpen, setAccountOpen }}
                 />
                 <main

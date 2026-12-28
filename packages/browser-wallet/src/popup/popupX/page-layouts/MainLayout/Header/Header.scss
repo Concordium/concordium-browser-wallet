@@ -389,3 +389,73 @@
         border-bottom: 1px solid $color-grey-3;
     }
 }
+
+.main-header__connection:enabled {
+    cursor: pointer;
+}
+
+.main-header__account-selector {
+    .site-heading {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: rem(8px);
+        margin-bottom: rem(12px);
+        overflow-wrap: anywhere;
+        color: $color-white;
+        font-size: rem(13px);
+
+        button {
+            background: $color-grey-2;
+            color: inherit;
+            padding: rem(6px) rem(10px);
+            border: none;
+            border-radius: rem(12px);
+            cursor: pointer;
+        }
+    }
+
+    .site-status {
+        color: $color-mineral-1;
+        font-size: rem(12px);
+        text-align: left;
+    }
+}
+
+dialog.site-switch {
+    margin: auto;
+    border-radius: rem(16px);
+    padding: rem(20px);
+    border: 1px solid $color-grey-3;
+    color: $color-white;
+    background: $color-grey-1;
+    width: min(90%, 380px);
+    overflow-wrap: anywhere;
+    white-space: normal;
+
+    &::backdrop {
+        background: rgba($color-black, 0.8);
+    }
+
+    p {
+        margin: rem(10px) 0;
+    }
+
+    button {
+        display: block;
+        cursor: pointer;
+        border: none;
+        border-radius: rem(24px);
+        margin-top: rem(8px);
+        width: 100%;
+        padding: rem(10px);
+        background: $color-grey-2;
+        color: $color-white;
+
+        &:first-of-type {
+            background: $color-white;
+            color: $color-black;
+        }
+    }
+}
