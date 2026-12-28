@@ -6,6 +6,10 @@
 
 -   Show consent messages in V1 proof requests, and reject invalid V1 requests back to the dApp
 
+### Fixed
+
+-   Validate and merge Web3 ID backup files together and wait for storage before reporting success.
+
 ## 2.12.2
 
 ### Updated
