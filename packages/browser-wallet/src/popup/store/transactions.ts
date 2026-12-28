@@ -35,7 +35,7 @@ const pendingTransactionsAtom = (() => {
         (get) => get(baseAtom).map(parse),
         async (get, set, transactions) => {
             const network = get(networkConfigurationAtom);
-            const pending =
+            const pending: BrowserWalletAccountTransaction[] =
                 transactions.length > 0
                     ? await updatePending(network.genesisHash, (current) => [...current, ...transactions])
                     : (
