@@ -2,25 +2,36 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSetAtom } from 'jotai';
 import { addToastAtom } from '@popup/state';
-import { copyToClipboard } from '@popup/popupX/shared/utils/helpers';
 import { CopyAddress, GenericMessage } from '@popup/popupX/shared/Toast/Messages';
 
-export function useCopyAddress() {
+function useCopyWithFeedback() {
     const { t } = useTranslation('x', { keyPrefix: 'sharedX.messages' });
     const addToast = useSetAtom(addToastAtom);
 
-    return (address: string) => {
-        copyToClipboard(address).then(() => addToast(<CopyAddress address={address} message={t('addressCopied')} />));
+    return async (text: string, success: React.ReactElement) => {
+        try {
+            await navigator.clipboard.writeText(text);
+        } catch {
+            // Clipboard content can include sensitive data. Never echo it or the platform error.
+            addToast(<GenericMessage title={t('copyFailed')} />);
+            return;
+        }
+        addToast(success);
     };
+}
+
+export function useCopyAddress() {
+    const { t } = useTranslation('x', { keyPrefix: 'sharedX.messages' });
+    const copy = useCopyWithFeedback();
+
+    return (address: string) => copy(address, <CopyAddress address={address} message={t('addressCopied')} />);
 }
 
 export function useCopyToClipboard() {
     const { t } = useTranslation('x', { keyPrefix: 'sharedX.messages' });
-    const addToast = useSetAtom(addToastAtom);
+    const copy = useCopyWithFeedback();
 
-    return (text: string) => {
-        copyToClipboard(text).then(() => addToast(<GenericMessage title={t('copied')} />));
-    };
+    return (text: string) => copy(text, <GenericMessage title={t('copied')} />);
 }
 
 export function useGenericToast() {

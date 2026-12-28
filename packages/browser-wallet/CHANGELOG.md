@@ -6,6 +6,10 @@
 
 -   Show consent messages in V1 proof requests, and reject invalid V1 requests back to the dApp
 
+### Fixed
+
+-   Show a clipboard error if copying fails and confirm only successful writes.
+
 ## 2.12.2
 
 ### Updated
