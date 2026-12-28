@@ -21,11 +21,7 @@ export default function TransactionAmount({
         // but this is not the case for pending transactions. This seeks to emulate the behaviour of the transaction list endpoint.
         const amount = isSender && isPending && transaction.amount > 0n ? -transaction.amount : transaction.amount;
 
-        return (
-            <Text.Label className={clsx(amount > 0 && 'income')}>
-                {displayAsCcd(transaction.amount, false, true)}
-            </Text.Label>
-        );
+        return <Text.Label className={clsx(amount > 0 && 'income')}>{displayAsCcd(amount, false, true)}</Text.Label>;
     }
 
     if (transaction.tokenTransfer) {

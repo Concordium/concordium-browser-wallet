@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useParams } from 'react-router-dom';
 import clsx from 'clsx';
-import { TimeStampUnit, dateFromTimestamp, displayAsCcd, noOp, useAsyncMemo } from 'wallet-common-helpers';
+import { TimeStampUnit, dateFromTimestamp, displayAsCcd } from 'wallet-common-helpers';
 import { useAtomValue } from 'jotai';
 import { TransactionHash, TransactionStatusEnum } from '@concordium/web-sdk';
 
@@ -23,6 +23,8 @@ import { grpcClientAtom } from '@popup/store/settings';
 
 import TransactionAmount from '@popup/popupX/pages/TransactionLog/TransactionAmount';
 import { onlyTime, onlyDate, TransactionLogParams, mapTypeToText, memoToString } from '../util';
+
+import useTransactionDetail from './useTransactionDetail';
 
 /** State passed as part of the navigation */
 export type TransactionDetailsLocationState = {
@@ -124,35 +126,33 @@ export default function Container() {
     const location = useLocation();
     const grpc = useAtomValue(grpcClientAtom);
 
-    const transaction = useAsyncMemo(
-        async () => {
-            if (typeof location.state === 'object' && location.state !== null && 'transaction' in location.state) {
-                return (location.state as TransactionDetailsLocationState).transaction;
-            }
+    const { t } = useTranslation('x', { keyPrefix: 'transactionLogX.details' });
+    const load = useCallback(async () => {
+        if (!account || !transactionHash) return null;
+        if (typeof location.state === 'object' && location.state !== null && 'transaction' in location.state) {
+            const cached = (location.state as TransactionDetailsLocationState).transaction;
+            if ((cached.transactionHash ?? '__special__') === transactionHash) return cached;
+        }
+        if (transactionHash === '__special__') return null;
+        const blockItem = await grpc.getBlockItemStatus(TransactionHash.fromHexString(transactionHash));
+        if (blockItem.status !== TransactionStatusEnum.Finalized) throw Error('Transaction not finalized');
+        return toBrowserWalletTransaction(blockItem, account, transactionHash, grpc);
+    }, [account, transactionHash, location.state, grpc]);
 
-            if (transactionHash === undefined || account === undefined) {
-                return null;
-            }
-
-            const blockItem = await grpc.getBlockItemStatus(TransactionHash.fromHexString(transactionHash));
-            if (blockItem.status !== TransactionStatusEnum.Finalized) {
-                return null;
-            }
-            return toBrowserWalletTransaction(blockItem, account, transactionHash, grpc);
-        },
-        noOp,
-        [grpc, transactionHash]
+    const { value, loading, retry } = useTransactionDetail(load);
+    if (!account || !transactionHash || value === null) return <Navigate to="../" />;
+    if (value) return <TransactionDetails account={account} transaction={value} />;
+    return (
+        <Page className="transaction-details-x">
+            <Page.Top heading={t('title')} />
+            <Page.Main>
+                {loading ? <p role="status">{t('loading')}</p> : <p role="alert">{t('unavailable')}</p>}
+            </Page.Main>
+            {!loading && (
+                <Page.Footer>
+                    <Button.Main label={t('retry')} onClick={retry} />
+                </Page.Footer>
+            )}
+        </Page>
     );
-
-    if (transaction === null || !account) {
-        // Necessary state not available
-        return <Navigate to="../" />;
-    }
-
-    if (transaction === undefined) {
-        // We're still waiting for response
-        return null;
-    }
-
-    return <TransactionDetails account={account} transaction={transaction} />;
 }
