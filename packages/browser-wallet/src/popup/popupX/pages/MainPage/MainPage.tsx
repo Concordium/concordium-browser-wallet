@@ -10,7 +10,7 @@ import { ConfirmedCredential, CreationStatus, WalletCredential } from '@shared/s
 import { useAccountInfo } from '@popup/shared/AccountInfoListenerContext';
 import { useFlattenedAccountTokens } from '@popup/pages/Account/Tokens/utils';
 import { getMetadataUnique } from '@shared/utils/token-helpers';
-import { autoAddPltToAccount, contractBalancesFamily } from '@popup/store/token';
+import { autoAddPltToAccount, contractBalancesFamily, tokensAtom } from '@popup/store/token';
 import { useBlockChainParameters } from '@popup/shared/BlockChainParametersProvider';
 import { displayCcdAsEur, formatTokenAmount } from '@popup/popupX/shared/utils/helpers';
 import Page from '@popup/popupX/shared/Page';
@@ -51,7 +51,8 @@ function useAccountFungibleTokens(account: WalletCredential) {
  Called only from the MainPage, not from some global context in order to avoid conflicts between auto/manually/externally added tokens
  */
 const useAutoAddPlt = (accountInfo: AccountInfo | undefined) => {
-    const autoAddPlt = useMemo(() => autoAddPltToAccount(accountInfo), [accountInfo]);
+    const { loading } = useAtomValue(tokensAtom);
+    const autoAddPlt = useMemo(() => autoAddPltToAccount(loading ? undefined : accountInfo), [loading, accountInfo]);
     useAtom(autoAddPlt);
 };
 

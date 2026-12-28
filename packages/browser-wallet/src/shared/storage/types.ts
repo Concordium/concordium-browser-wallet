@@ -272,6 +272,8 @@ export interface TokenIdAndMetadata {
 }
 
 export interface TokenStorage {
+    /** Account and network specific. Absent on records written before preferences were separated. */
+    preferences?: Pick<TokenMetadata, 'isHidden' | 'addedAt'>;
     id: string;
     metadataLink: string;
 }

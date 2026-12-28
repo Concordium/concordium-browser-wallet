@@ -13,6 +13,7 @@ import TokenList from '@popup/popupX/shared/TokenList';
 import { useUpdateAtom } from 'jotai/utils';
 import { removeTokenFromCurrentAccountAtom } from '@popup/store/token';
 import { useGenericToast } from '@popup/popupX/shared/utils/hooks';
+import useTokenWrite from './useTokenWrite';
 
 /** Hook loading every fungible token added to the account. */
 function useAccountFungibleTokens(account: WalletCredential) {
@@ -25,12 +26,16 @@ function ManageTokenList({ credential }: { credential: WalletCredential }) {
     const remove = useUpdateAtom(removeTokenFromCurrentAccountAtom);
     const nav = useNavigate();
     const toast = useGenericToast();
+    const write = useTokenWrite(credential.address, () => toast(t('saveError')));
     const navToAddToken = () => nav(relativeRoutes.home.manageTokenList.addToken.path);
     const tokens = useAccountFungibleTokens(credential);
 
     const removeToken = (contractIndex: string, id: string, name?: string) => {
-        remove({ contractIndex, tokenId: id });
-        toast(t('removed'), name);
+        return write(
+            JSON.stringify([contractIndex, id]),
+            () => remove({ contractIndex, tokenId: id }),
+            () => toast(t('removed'), name)
+        );
     };
 
     return (
