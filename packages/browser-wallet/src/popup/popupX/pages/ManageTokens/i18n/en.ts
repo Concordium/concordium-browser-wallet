@@ -13,6 +13,8 @@ const t = {
     noTokensError: 'No valid tokens found',
     negativeIndex: 'Contract index cannot be negative',
     indexRequired: 'Token name or contract index is required',
+    lookupError: 'Unable to load tokens.',
+    retry: 'Retry',
     loadMore: 'Load More',
 };
 
