@@ -6,6 +6,10 @@
 
 -   Show consent messages in V1 proof requests, and reject invalid V1 requests back to the dApp
 
+### Fixed
+
+-   Remove only the completed Web3 ID credential from temporary storage and wait for cleanup to finish.
+
 ## 2.12.2
 
 ### Updated

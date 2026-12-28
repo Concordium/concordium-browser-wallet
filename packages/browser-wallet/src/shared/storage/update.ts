@@ -55,7 +55,8 @@ export async function removeFromList<Type>(
         const list = (await storage.get()) || [];
         const index = list.findIndex(findPredicate);
         if (index > -1) {
-            await storage.set(list.splice(index, 1));
+            // splice returns the removed items. Persist the remaining entries in their original order.
+            await storage.set([...list.slice(0, index), ...list.slice(index + 1)]);
         }
     });
 }

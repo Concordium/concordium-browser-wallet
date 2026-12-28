@@ -116,7 +116,7 @@ export async function web3IdAddCredentialFinishHandler(input: {
         useIndexedStorage(storedVerifiableCredentials, () => Promise.resolve(genesisHash))
     );
 
-    removeFromList(
+    await removeFromList(
         web3IdCredentialLock,
         (cred) => cred.credentialSubject.id === credentialHolderIdDID,
         useIndexedStorage(sessionVerifiableCredentials, () => Promise.resolve(genesisHash))
