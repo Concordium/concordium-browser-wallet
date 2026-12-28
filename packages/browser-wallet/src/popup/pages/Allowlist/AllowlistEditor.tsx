@@ -22,6 +22,8 @@ export default function AllowlistEditor() {
     const { serviceName } = useParams<{ serviceName: string }>();
     const allowListLoading = useAtomValue(storedAllowlistAtom);
     const { genesisHash } = useAtomValue(networkConfigurationAtom);
+    const [failed, setFailed] = useState(false);
+    const { t: switchText } = useTranslation('x', { keyPrefix: 'header.accountSelector' });
 
     if (!serviceName) {
         throw new Error('Invalid URL - the service name should be part of the URL.');
@@ -33,6 +35,11 @@ export default function AllowlistEditor() {
         return <LoadingAllowlistEditor />;
     }
 
+    const expected = allowListLoading.value[decodedServiceName];
+    if (!expected || failed) return <p role="alert">{switchText('failed')}</p>;
+    const save = (accounts?: string[]) =>
+        handleAllowlistEntryUpdate(decodedServiceName, genesisHash, expected, accounts);
+
     const trigger = (
         <Button clear className="allow-list-editor__remove-button">
             <h3>{t('removeButton')}</h3>
@@ -43,9 +50,10 @@ export default function AllowlistEditor() {
     return (
         <div className="allow-list-editor">
             <AllowlistEntryView
-                initialSelectedAccounts={allowListLoading.value[decodedServiceName]}
+                key={JSON.stringify([genesisHash, expected])}
+                initialSelectedAccounts={expected}
                 mode={AllowlistMode.Modify}
-                onChange={(accounts) => handleAllowlistEntryUpdate(decodedServiceName, genesisHash, accounts)}
+                onChange={(accounts) => save(accounts).catch(() => setFailed(true))}
             />
             <div className="flex p-b-10 m-t-auto">
                 <Modal
@@ -64,7 +72,10 @@ export default function AllowlistEditor() {
                         <Button
                             danger
                             onClick={() =>
-                                handleAllowlistEntryUpdate(decodedServiceName, genesisHash).then(() => nav(-1))
+                                save().then(
+                                    () => nav(-1),
+                                    () => setFailed(true)
+                                )
                             }
                         >
                             {t('modal.remove')}

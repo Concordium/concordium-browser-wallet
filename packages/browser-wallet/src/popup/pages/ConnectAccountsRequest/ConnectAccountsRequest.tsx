@@ -72,7 +72,12 @@ export default function ConnectAccountsRequest({ onAllow, onReject }: Props) {
                         disabled={connectButtonDisabled}
                         onClick={() => {
                             setConnectButtonDisabled(true);
-                            handleAllowlistEntryUpdate(new URL(url).origin, genesisHash, accountsToAdd).then(
+                            handleAllowlistEntryUpdate(
+                                new URL(url).origin,
+                                genesisHash,
+                                allowListLoading.value[new URL(url).origin],
+                                accountsToAdd
+                            ).then(
                                 withClose(() => {
                                     onAllow(accountsToAdd);
                                 }),

@@ -102,6 +102,8 @@ function EditAllowlist() {
     const { serviceName } = useParams<{ serviceName: string }>();
     const allowListLoading = useAtomValue(storedAllowlistAtom);
     const { genesisHash } = useAtomValue(networkConfigurationAtom);
+    const [failed, setFailed] = useState(false);
+    const { t: switchText } = useTranslation('x', { keyPrefix: 'header.accountSelector' });
 
     if (!serviceName) {
         throw new Error('Invalid URL - the service name should be part of the URL.');
@@ -113,6 +115,11 @@ function EditAllowlist() {
 
     const decodedServiceName = decodeURIComponent(serviceName);
 
+    const expected = allowListLoading.value[decodedServiceName];
+    if (!expected || failed) return <p role="alert">{switchText('failed')}</p>;
+    const save = (accounts?: string[]) =>
+        handleAllowlistEntryUpdate(decodedServiceName, genesisHash, expected, accounts);
+
     return (
         <Page className="allowlist-edit-x">
             <Page.Top heading={t('allowlistEdit')} />
@@ -120,8 +127,9 @@ function EditAllowlist() {
                 <Text.Capture>{t('allowlistInfo')}</Text.Capture>
                 <Card type="transparent">
                     <AllowlistEntryView
-                        initialSelectedAccounts={allowListLoading.value[decodedServiceName]}
-                        onChange={(accounts) => handleAllowlistEntryUpdate(decodedServiceName, genesisHash, accounts)}
+                        key={JSON.stringify([genesisHash, expected])}
+                        initialSelectedAccounts={expected}
+                        onChange={(accounts) => save(accounts).catch(() => setFailed(true))}
                     />
                 </Card>
                 <Button.IconText
@@ -129,8 +137,9 @@ function EditAllowlist() {
                     icon={<TrashCan />}
                     label={t('remove')}
                     onClick={() =>
-                        handleAllowlistEntryUpdate(decodedServiceName, genesisHash).then(() =>
-                            nav(absoluteRoutes.settings.accounts.connectedSites.path)
+                        save().then(
+                            () => nav(absoluteRoutes.settings.accounts.connectedSites.path),
+                            () => setFailed(true)
                         )
                     }
                 />

@@ -32,7 +32,9 @@ export default function ConnectionRequest({ onAllow, onReject }: Props) {
     }
 
     async function connectAccount(account: string, urlString: string) {
-        await handleAllowlistEntryUpdate(urlString, genesisHash, [account]);
+        const existing = allowlistLoading.value[urlString];
+        const accounts = Array.from(new Set([...(existing ?? []), account]));
+        await handleAllowlistEntryUpdate(urlString, genesisHash, existing, accounts);
     }
 
     return (

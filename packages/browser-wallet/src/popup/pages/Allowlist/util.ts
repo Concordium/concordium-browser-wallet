@@ -4,7 +4,12 @@ import { SiteNetworks, reconcileSites, remember } from '@shared/siteAccounts';
 import { ChromeStorageKey, WalletCredential } from '@shared/storage/types';
 
 // Share the switcher's lock and batch both keys. An editor must never restore a stale grant for another origin.
-export async function handleAllowlistEntryUpdate(origin: string, genesisHash: string, accounts?: string[]) {
+export async function handleAllowlistEntryUpdate(
+    origin: string,
+    genesisHash: string,
+    expected: string[] | undefined,
+    accounts?: string[]
+) {
     return navigator.locks.request('wallet-site-accounts', async () => {
         const {
             NetworkConfiguration: network,
@@ -23,6 +28,9 @@ export async function handleAllowlistEntryUpdate(origin: string, genesisHash: st
         const histories: SiteNetworks = values[SiteAccounts] ?? {};
         const selected: string | undefined = values[SelectedAccount];
         const grants = { ...all[genesisHash] };
+        if (JSON.stringify(expected) !== JSON.stringify(grants[origin])) {
+            throw new Error('Site permissions changed. Review the current selection before editing.');
+        }
         const previous = grants[origin] ?? [];
         const history = reconcileSites(grants, histories[genesisHash], selected, addresses);
         const before = history[origin]?.[0];

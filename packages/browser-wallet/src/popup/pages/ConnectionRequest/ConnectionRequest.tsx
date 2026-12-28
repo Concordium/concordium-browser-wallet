@@ -45,7 +45,9 @@ export default function ConnectionRequest({ onAllow, onReject }: Props) {
     }
 
     async function connectAccount(account: string, url: string) {
-        await handleAllowlistEntryUpdate(url, genesisHash, [account]);
+        const existing = allowlistLoading.value[url];
+        const accounts = Array.from(new Set([...(existing ?? []), account]));
+        await handleAllowlistEntryUpdate(url, genesisHash, existing, accounts);
     }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
