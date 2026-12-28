@@ -6,6 +6,10 @@
 
 -   Show consent messages in V1 proof requests, and reject invalid V1 requests back to the dApp
 
+### Changed
+
+-   Show full origins in Connected sites, filter them by search and list the current connected site first.
+
 ## 2.12.2
 
 ### Updated

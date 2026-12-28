@@ -13,22 +13,35 @@ export async function getCurrentOpenTabUrl(): Promise<string | undefined> {
     return new URL(url).origin;
 }
 
+export function watchCurrentOrigin(onChange: (origin?: string) => void) {
+    // Every window has an active tab. Re-query the focused window and ignore out-of-order replies.
+    let revision = 0;
+    const refresh = () => {
+        revision += 1;
+        const request = revision;
+        getCurrentOpenTabUrl()
+            .catch(() => undefined)
+            .then((origin) => {
+                if (revision === request) onChange(origin);
+            });
+    };
+    const onUpdated = (_id: number, change: chrome.tabs.TabChangeInfo, tab: chrome.tabs.Tab) => {
+        if (tab.active && change.url !== undefined) refresh();
+    };
+    chrome.tabs.onActivated.addListener(refresh);
+    chrome.windows.onFocusChanged.addListener(refresh);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    refresh();
+    return () => {
+        revision += 1;
+        chrome.tabs.onActivated.removeListener(refresh);
+        chrome.windows.onFocusChanged.removeListener(refresh);
+        chrome.tabs.onUpdated.removeListener(onUpdated);
+    };
+}
+
 export function useCurrentOpenTabUrl(): string | undefined {
     const [url, setUrl] = useState<string>();
-
-    useEffect(() => {
-        getCurrentOpenTabUrl().then(setUrl);
-    }, []);
-
-    useEffect(() => {
-        const listener = (_tabId: number, _changeInfo: unknown, tab: chrome.tabs.Tab) => {
-            if (tab.active && tab.url) {
-                setUrl(new URL(tab.url).origin);
-            }
-        };
-        chrome.tabs.onUpdated.addListener(listener);
-        return () => chrome.tabs.onUpdated.removeListener(listener);
-    }, []);
-
+    useEffect(() => watchCurrentOrigin(setUrl), []);
     return url;
 }
