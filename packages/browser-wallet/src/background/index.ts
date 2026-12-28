@@ -24,6 +24,7 @@ import { BackgroundSendTransactionPayload } from '@shared/utils/types';
 import { buildURLwithSearchParameters } from '@shared/utils/url-helpers';
 import { Buffer } from 'buffer/';
 import { startMonitoringPendingStatus } from './confirmation';
+import { createCredentialFinishHandler } from './credential-finish';
 import { sendCredentialHandler } from './credential-deployment';
 import { createIdProofHandler, runIfValidProof } from './id-proof';
 import { addIdpListeners, identityIssuanceHandler } from './identity-issuance';
@@ -478,17 +479,7 @@ bgMessageHandler.handleMessage(createMessageTypeFilter(MessageType.GetSelectedCh
 
 bgMessageHandler.handleMessage(
     createMessageTypeFilter(MessageType.AddWeb3IdCredentialFinish),
-    (input, sender, respond) => {
-        if (!sender.url || !isAllowlisted(sender.url)) {
-            respond({ success: false, message: 'not allowlisted' });
-        }
-
-        web3IdAddCredentialFinishHandler(input.payload)
-            .then(() => respond({ success: true }))
-            .catch((error) => respond({ success: false, message: error.message }));
-
-        return true;
-    }
+    createCredentialFinishHandler(runIfAllowlisted, web3IdAddCredentialFinishHandler)
 );
 
 bgMessageHandler.handleMessage(createMessageTypeFilter(InternalMessageType.LoadWeb3IdBackup), loadWeb3IdBackupHandler);
