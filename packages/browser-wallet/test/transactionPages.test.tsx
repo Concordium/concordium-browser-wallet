@@ -1,11 +1,15 @@
 import React from 'react';
 import { createRoot, Root } from 'react-dom/client';
-import { act } from 'react-dom/test-utils';
 import { getTransactions } from '@popup/shared/utils/wallet-proxy';
 import useTransactionPages from '@popup/popupX/pages/TransactionLog/useTransactionPages';
 
 jest.mock('@popup/shared/utils/wallet-proxy', () => ({ getTransactions: jest.fn() }));
 jest.mock('@popup/popupX/shared/utils/helpers', () => ({ decodeMemo: (memo: string) => memo }));
+
+// This workspace pins React 18.2 and only provides declarations for react-dom/client.
+const { act } = jest.requireActual<{
+    act: (callback: () => void | Promise<void>) => void | Promise<void>;
+}>('react-dom/test-utils');
 
 const request = getTransactions as jest.Mock;
 const onError = jest.fn();
