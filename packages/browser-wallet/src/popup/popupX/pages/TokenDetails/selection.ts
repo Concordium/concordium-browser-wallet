@@ -2,7 +2,7 @@ import type { AccountTokenDetails } from '@popup/pages/Account/Tokens/utils';
 
 // CIS-2 allows the empty token ID. Preserve it explicitly, including on the raw metadata page.
 export function tokenQuery(id: string) {
-    return `?${  new URLSearchParams({ tokenId: id }).toString()}`;
+    return `?${new URLSearchParams({ tokenId: id }).toString()}`;
 }
 
 export function selectContractToken(tokens: AccountTokenDetails[], contractIndex: string, query: URLSearchParams) {
