@@ -8,7 +8,7 @@
 
 ### Fixed
 
--   Offer a retry when Activity fails to load and ignore late results after account or network changes.
+-   Offer a retry when Activity fails to load and ignore late results after account or network changes. Allow failed Testnet CCD requests to be retried.
 
 ## 2.12.2
 

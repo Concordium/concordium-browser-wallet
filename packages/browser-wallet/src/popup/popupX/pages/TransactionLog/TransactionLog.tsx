@@ -8,7 +8,6 @@ import AutoSizer from 'react-virtualized-auto-sizer';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useUpdateAtom } from 'jotai/utils';
 
-import { getCcdDrop } from '@popup/shared/utils/wallet-proxy';
 import { BrowserWalletTransaction } from '@popup/shared/utils/transaction-history-types';
 import { addToastAtom } from '@popup/state';
 import { useAccountInfo } from '@popup/shared/AccountInfoListenerContext';
@@ -23,6 +22,7 @@ import { useCredential } from '@popup/shared/utils/account-helpers';
 import { mainLayoutScrollContext } from '@popup/popupX/page-layouts/MainLayout/MainLayout';
 import ExternalLinkIcon from '@assets/svgX/UiKit/Interface/external-link.svg';
 
+import useCcdDrop from './useCcdDrop';
 import useTransactionPages from './useTransactionPages';
 import useTransactionGroups, { TransactionLogParams } from './util';
 import TransactionElement, { TRANSACTION_ELEMENT_HEIGHT } from './TransactionElement';
@@ -202,7 +202,7 @@ function TransactionList({ onTransactionClick, account }: TransactionListProps) 
         [transactions, pendingTransactions]
     );
     const [amount, setAmount] = useState<bigint>();
-    const [disableCcdDropButton, setDisableCcdDropButton] = useState(false);
+    const drop = useCcdDrop(accountAddress, addPendingTransaction, () => addToast(t('list.requestError')));
     const accountInfo = useAccountInfo(account);
 
     useEffect(() => {
@@ -217,10 +217,6 @@ function TransactionList({ onTransactionClick, account }: TransactionListProps) 
             <Button.Main label={t('list.retry')} onClick={loadNextPage} />
         </Page.Footer>
     );
-
-    function ccdDrop(address: string) {
-        getCcdDrop(address).then(addPendingTransaction);
-    }
 
     if (allTransactions.length === 0) {
         if (loading || error) {
@@ -240,14 +236,7 @@ function TransactionList({ onTransactionClick, account }: TransactionListProps) 
                 <Page.Main>{t('list.noTransactions')}</Page.Main>
                 {!isMainnet(network) && (
                     <Page.Footer>
-                        <Button.Main
-                            label={t('list.requestCcd')}
-                            disabled={disableCcdDropButton}
-                            onClick={() => {
-                                setDisableCcdDropButton(true);
-                                ccdDrop(accountAddress);
-                            }}
-                        />
+                        <Button.Main label={t('list.requestCcd')} disabled={drop.disabled} onClick={drop.request} />
                     </Page.Footer>
                 )}
             </Page>
