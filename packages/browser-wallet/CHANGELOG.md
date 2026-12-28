@@ -6,6 +6,10 @@
 
 -   Show consent messages in V1 proof requests, and reject invalid V1 requests back to the dApp
 
+### Fixed
+
+-   Keep token visibility and addition dates per account and network. Ignore stale PLT discoveries and preserve manual edits.
+
 ## 2.12.2
 
 ### Updated

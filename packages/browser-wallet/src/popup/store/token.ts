@@ -11,7 +11,8 @@ import { PLT } from '@shared/constants/token';
 import { getPltToken } from '@popup/shared/utils/wallet-proxy';
 import { accountInfoFamily } from '@popup/shared/AccountInfoListenerContext/AccountInfoListenerContext';
 import { AsyncWrapper, atomWithChromeStorage } from './utils';
-import { grpcClientAtom } from './settings';
+import { readToken, saveTokens } from './tokenStorage';
+import { grpcClientAtom, networkConfigurationAtom } from './settings';
 import { selectedAccountAtom } from './account';
 
 export const storedTokensAtom = atomWithChromeStorage<Record<string, Record<string, TokenStorage[]>>>(
@@ -38,12 +39,7 @@ export const tokensAtom = atom<AsyncWrapper<Tokens>>((get) => {
         loading: false,
         value: mapRecordValues(tokens.value, (accountTokens) =>
             mapRecordValues(accountTokens, (collectionTokens) =>
-                collectionTokens.map((token) => {
-                    return {
-                        ...token,
-                        metadata: tokenMetadata.value[token.metadataLink],
-                    };
-                })
+                collectionTokens.map((token) => readToken(token, tokenMetadata.value))
             )
         ),
     };
@@ -61,25 +57,10 @@ export const accountTokensFamily = atomFamily<
             }
             return { loading: false, value: tokens.value[accountAddress] || {} };
         },
-        async (get, set, { contractIndex, newTokens }) => {
-            const tokens = get(storedTokensAtom);
-            const tokenMetadata = get(tokenMetadataAtom);
-            if (tokens.loading || tokenMetadata.loading) {
-                throw new Error('Unable to update tokens while they are loading');
-            }
-            const accountCollections: Record<string, TokenStorage[]> = tokens.value[accountAddress] || {};
-            accountCollections[contractIndex] = newTokens.map((token) => ({
-                id: token.id,
-                metadataLink: token.metadataLink,
-            }));
-            const updatedTokens = { ...tokens.value };
-            updatedTokens[accountAddress] = accountCollections;
-            const newMetadata = tokenMetadata.value;
-            newTokens.forEach((token) => {
-                newMetadata[token.metadataLink] = token.metadata;
-            });
-            await set(tokenMetadataAtom, newMetadata);
-            return set(storedTokensAtom, updatedTokens);
+        async (get, _set, { contractIndex, newTokens }) => {
+            if (get(tokensAtom).loading) throw new Error('Unable to update tokens while they are loading');
+            const { genesisHash } = get(networkConfigurationAtom);
+            await saveTokens(genesisHash, accountAddress, contractIndex, { type: 'replace', tokens: newTokens });
         }
     )
 );
@@ -113,20 +94,13 @@ export const hidePltInRemove = (tokens: TokenIdAndMetadata[], tokenId: string) =
         return [...acc, t];
     }, [] as TokenIdAndMetadata[]);
 
-export const removeTokenFromCurrentAccountAtom = atom<null, { contractIndex: string; tokenId: string }>(
+export const removeTokenFromCurrentAccountAtom = atom<null, { contractIndex: string; tokenId: string }, Promise<void>>(
     null,
-    (get, set, { contractIndex, tokenId }) => {
-        const { loading, value } = get(currentAccountTokensAtom);
-        const tokens = value[contractIndex];
-
-        if (loading || tokens === undefined) {
-            throw new Error('Unable to update tokens');
-        }
-
-        const newTokens =
-            contractIndex === PLT ? hidePltInRemove(tokens, tokenId) : tokens?.filter((t) => t.id !== tokenId);
-
-        set(currentAccountTokensAtom, { contractIndex, newTokens });
+    async (get, _set, { contractIndex, tokenId }) => {
+        const address = get(selectedAccountAtom);
+        const { genesisHash } = get(networkConfigurationAtom);
+        if (!address || get(tokensAtom).loading) throw new Error('Unable to update tokens');
+        await saveTokens(genesisHash, address, contractIndex, { type: 'remove', tokenId });
     }
 );
 
@@ -197,49 +171,41 @@ export const contractBalancesFamily = (accountAddress: string, contractIndex: st
     cbf(`${accountAddress}.${contractIndex}`);
 
 export const autoAddPltToAccount = (accountInfo: AccountInfo | undefined) => {
-    const tokenListWriteAtom = atom(null, async (get, set) => {
-        if (accountInfo) {
-            const {
-                accountTokens,
-                accountAddress: { address },
-            } = accountInfo;
+    const tokenListWriteAtom = atom(null, async (get, _set, signal: AbortSignal) => {
+        if (!accountInfo) return;
+        const { address } = accountInfo.accountAddress;
+        const { genesisHash } = get(networkConfigurationAtom);
+        const tokens = get(accountTokensFamily(address));
+        if (tokens.loading) return;
 
-            const tokens = get(accountTokensFamily(address));
-
-            if (tokens.loading) {
-                throw new Error('Loading tokens, waiting for update');
+        const known = new Set(tokens.value[PLT]?.map((token) => token.id));
+        const additions: TokenIdAndMetadata[] = [];
+        const missing = accountInfo.accountTokens.map(({ id }) => id.toString()).filter((id) => !known.has(id));
+        for (const tokenId of missing) {
+            // A temporary lookup failure can be retried on the next refresh.
+            const data = await getPltToken(tokenId).catch(() => undefined);
+            if (signal.aborted) return;
+            if (data) {
+                const { id, metadata, metadataLink } = await mapPltToLoadedToken(data, accountInfo, tokens);
+                if (signal.aborted) return;
+                additions.push({ id, metadata, metadataLink });
             }
+        }
 
-            const pltTokens = tokens.value[PLT] || [];
-            const pltTokensIds = pltTokens.map((t) => t.id);
-            const tokensToAdd = [] as TokenIdAndMetadata[];
-
-            const processPlt = async (accountTokenId: string) => {
-                const isAdded = pltTokensIds.includes(accountTokenId);
-                if (isAdded) return;
-
-                const pltData = await getPltToken(accountTokenId);
-                if (!pltData) return;
-
-                const { id, metadata, metadataLink } = await mapPltToLoadedToken(pltData, accountInfo, tokens);
-                tokensToAdd.push({ id, metadata, metadataLink });
-            };
-
-            for (const { id } of accountTokens) {
-                await processPlt(id.toString());
-            }
-
-            if (tokensToAdd.length > 0) {
-                set(currentAccountTokensAtom, { contractIndex: PLT, newTokens: [...pltTokens, ...tokensToAdd] });
-            }
+        if (additions.length) {
+            await saveTokens(genesisHash, address, PLT, { type: 'discover', tokens: additions });
         }
     });
 
     tokenListWriteAtom.onMount = (setValue) => {
-        setValue();
-        const i = setInterval(setValue, BALANCES_UPDATE_INTERVAL);
-
-        return () => clearInterval(i);
+        const controller = new AbortController();
+        const refresh = () => setValue(controller.signal);
+        refresh();
+        const interval = setInterval(refresh, BALANCES_UPDATE_INTERVAL);
+        return () => {
+            controller.abort();
+            clearInterval(interval);
+        };
     };
 
     return tokenListWriteAtom;
