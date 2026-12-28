@@ -1,4 +1,5 @@
 const t = {
+    unavailable: 'This token is unavailable. Select a token from the account again.',
     buy: 'Buy',
     receive: 'Receive',
     send: 'Send',

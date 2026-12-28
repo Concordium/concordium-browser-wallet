@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { relativeRoutes, absoluteRoutes, sendFundsRoute } from '@popup/popupX/constants/routes';
 import Page from '@popup/popupX/shared/Page';
 import Text from '@popup/popupX/shared/Text';
@@ -25,6 +25,8 @@ import { AccountAddress, ContractAddress } from '@concordium/web-sdk';
 import Img from '@popup/shared/Img';
 import { SendFundsLocationState } from '../SendFunds/SendFunds';
 
+import { selectContractToken, tokenQuery } from './selection';
+
 const SUB_INDEX = '0';
 
 type Params = {
@@ -35,14 +37,25 @@ function TokenDetails({ credential }: { credential: WalletCredential }) {
     const { t } = useTranslation('x', { keyPrefix: 'tokenDetails' });
 
     const { contractIndex = '' } = useParams<Params>();
-    const tokenDetails = useFlattenedAccountTokens(credential).find((token) => token.contractIndex === contractIndex);
-    const { id, metadata } = tokenDetails || { id: '', metadata: {} };
-    const balancesAtom = contractBalancesFamily(credential?.address ?? '', tokenDetails?.contractIndex ?? '');
-    const balance = useAtomValue(balancesAtom)[id];
-    const renderBalance = pipe(integerToFractional(getMetadataDecimals(metadata)), addThousandSeparators);
+    const [query] = useSearchParams();
+    const tokenDetails = selectContractToken(useFlattenedAccountTokens(credential), contractIndex, query);
+
+    const balancesAtom = contractBalancesFamily(credential?.address ?? '', contractIndex);
+    const balances = useAtomValue(balancesAtom);
     const remove = useUpdateAtom(removeTokenFromCurrentAccountAtom);
 
     const nav = useNavigate();
+    if (!tokenDetails)
+        return (
+            <Page>
+                <Page.Main>
+                    <Text.Main>{t('unavailable')}</Text.Main>
+                </Page.Main>
+            </Page>
+        );
+    const { id, metadata } = tokenDetails;
+    const balance = balances[id];
+    const renderBalance = pipe(integerToFractional(getMetadataDecimals(metadata)), addThousandSeparators);
     const navToSend = () =>
         nav(sendFundsRoute(AccountAddress.fromBase58(credential.address)), {
             state: {
@@ -53,7 +66,7 @@ function TokenDetails({ credential }: { credential: WalletCredential }) {
     const navToReceive = () => nav(absoluteRoutes.home.receive.path);
     const navToTransactionLog = () =>
         nav(absoluteRoutes.home.transactionLog.path.replace(':account', credential.address));
-    const navToRaw = () => nav(relativeRoutes.home.token.details.raw.path);
+    const navToRaw = () => nav({ pathname: relativeRoutes.home.token.details.raw.path, search: tokenQuery(id) });
     const removeToken = () => {
         remove({ contractIndex, tokenId: id });
         nav(-1);
@@ -95,6 +108,7 @@ function TokenDetails({ credential }: { credential: WalletCredential }) {
                     </div>
                     <Card.RowDetails title={t('description')} value={metadata.description} />
                     <Card.RowDetails title={t('decimals')} value={`0 - ${metadata.decimals}`} />
+                    {id && <Card.RowDetails title={t('tokenId')} value={id} />}
                     <Card.RowDetails title={t('indexSubindex')} value={`${contractIndex}, ${SUB_INDEX}`} />
                 </Card>
                 <Button.IconText icon={<Notebook />} label={t('showRawMetadata')} onClick={navToRaw} />

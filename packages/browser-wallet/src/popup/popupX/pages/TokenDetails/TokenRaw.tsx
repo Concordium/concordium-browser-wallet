@@ -1,7 +1,7 @@
 import React from 'react';
 import Page from '@popup/popupX/shared/Page';
 import { WalletCredential } from '@shared/storage/types';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { useFlattenedAccountTokens } from '@popup/pages/Account/Tokens/utils';
 import { withSelectedCredential } from '@popup/popupX/shared/utils/hoc';
 import { useTranslation } from 'react-i18next';
@@ -10,29 +10,36 @@ import Copy from '@assets/svgX/copy.svg';
 import Card from '@popup/popupX/shared/Card';
 import { useCopyToClipboard } from '@popup/popupX/shared/utils/hooks';
 
+import { selectContractToken } from './selection';
+
 type Params = {
     contractIndex: string;
 };
 
 function useSelectedToken(credential: WalletCredential) {
     const { contractIndex } = useParams<Params>();
-    const token = useFlattenedAccountTokens(credential).find((t) => t.contractIndex === contractIndex);
-    return token;
+    const [query] = useSearchParams();
+    return selectContractToken(useFlattenedAccountTokens(credential), contractIndex ?? '', query);
 }
 
 function TokenRaw({ credential }: { credential: WalletCredential }) {
     const { t } = useTranslation('x', { keyPrefix: 'tokenDetails' });
     const token = useSelectedToken(credential);
     const copyToClipboard = useCopyToClipboard();
-    const metadata = token?.metadata || {};
+    if (!token)
+        return (
+            <Page>
+                <Page.Main>
+                    <p>{t('unavailable')}</p>
+                </Page.Main>
+            </Page>
+        );
+    const { metadata } = token;
 
     return (
         <Page className="token-raw-x">
             <Page.Top heading={t('rawMetadata')}>
-                <Button.Icon
-                    icon={<Copy />}
-                    onClick={() => copyToClipboard(JSON.stringify(token?.metadata, null, 2))}
-                />
+                <Button.Icon icon={<Copy />} onClick={() => copyToClipboard(JSON.stringify(metadata, null, 2))} />
             </Page.Top>
             <Page.Main>
                 <Card>
