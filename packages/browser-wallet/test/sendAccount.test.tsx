@@ -39,8 +39,8 @@ jest.mock('@shared/constants/token-metadata', () => ({ CCD_METADATA: { name: 'CC
 jest.mock('@shared/utils/log-helpers', () => ({}));
 jest.mock('jotai', () => ({ useAtomValue: (value: unknown) => value }));
 jest.mock('wallet-common-helpers', () => ({ useAsyncMemo: () => ({}) }));
-jest.mock('@assets/svgX/arrow-right.svg', () => () => null);
-jest.mock('@assets/svgX/note.svg', () => () => null);
+jest.mock('@assets/svgX/arrow-right.svg', () => 'i');
+jest.mock('@assets/svgX/note.svg', () => 'i');
 jest.mock('@popup/popupX/shared/Text', () => ({ MainMedium: 'label', HeadingLarge: 'h2', Capture: 'span' }));
 jest.mock('@popup/popupX/shared/Page', () =>
     Object.assign(({ children }: React.PropsWithChildren) => children, { Top: () => null, Footer: 'footer' })
