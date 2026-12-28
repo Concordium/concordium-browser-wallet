@@ -48,6 +48,9 @@ const t = {
     details: {
         backTitle: 'To Activity',
         title: 'Transaction details',
+        loading: 'Loading transaction details…',
+        unavailable: 'Transaction details are currently unavailable.',
+        retry: 'Retry',
         tHash: 'Transaction hash',
         bHash: 'Block hash',
         from: 'From address',
