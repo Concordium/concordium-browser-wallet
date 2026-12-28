@@ -1,7 +1,7 @@
 import { RevealStatementV2, StatementTypes, VerifiableCredentialStatement } from '@concordium/web-sdk';
 import Img from '@popup/shared/Img';
 import { VerifiableCredential } from '@shared/storage/types';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
     useCredentialLocalization,
@@ -38,6 +38,8 @@ export default function DisplayWeb3Statement({
     setChosenId,
     net,
     showDescription,
+    displayKey,
+    onDisplay,
 }: DisplayCredentialStatementProps<VerifiableCredentialStatement, VerifiableCredential>) {
     const { t } = useTranslation('web3IdProofRequest');
     const reveals = credentialStatement.statement.filter(
@@ -61,6 +63,14 @@ export default function DisplayWeb3Statement({
     const metadata = useCredentialMetadata(chosenCredential);
     const localization = useCredentialLocalization(chosenCredential);
 
+    const ready = !!chosenCredential && !!schema && !!metadata && !localization.loading;
+    useEffect(() => {
+        if (!displayKey || !onDisplay || !ready) {
+            return undefined;
+        }
+        onDisplay(displayKey);
+        return () => onDisplay(undefined);
+    }, [displayKey, onDisplay, ready]);
     if (!chosenCredential || !schema || !metadata || localization.loading) {
         return null;
     }

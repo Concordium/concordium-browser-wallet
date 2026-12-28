@@ -45,6 +45,7 @@ import { Buffer } from 'buffer/';
 import { isAgeStatement, SecretStatement } from '@popup/pages/IdProofRequest/DisplayStatement/utils';
 import { logError } from '@shared/utils/log-helpers';
 import { openWindow, RunCondition, testPopupOpen } from './window-management';
+import { checkPresentationAlternatives } from './proof-alternatives';
 import bgMessageHandler from './message-handler';
 
 const NO_CREDENTIALS_FIT = 'No temporary credentials fit the given id';
@@ -376,6 +377,33 @@ const validateWeb3IdCredentialStatements = (
 };
 
 export const runIfValidWeb3IdProof: RunCondition<MessageStatusWrapper<undefined>> = async (msg) => {
+    if (msg.payload.anyOf !== undefined) {
+        const { version, anyOf, challenge, statements, verificationRequestV1 } = msg.payload;
+        // A V1 anchor covers one exact request. Never reinterpret it as a choice of statements.
+        if (
+            version !== 0 ||
+            statements !== undefined ||
+            verificationRequestV1 !== undefined ||
+            typeof challenge !== 'string' ||
+            typeof anyOf !== 'string'
+        ) {
+            return rejectRequest('Invalid proof alternatives request');
+        }
+        try {
+            const alternatives: CredentialStatements[] = parse(anyOf);
+            checkPresentationAlternatives(alternatives);
+            for (const option of alternatives) {
+                const result = validateWeb3IdCredentialStatements(challenge, option);
+                if (!result.run) {
+                    return result;
+                }
+            }
+            return { run: true };
+        } catch (e) {
+            return rejectRequest(`Invalid proof alternatives: ${(e as Error).message}`);
+        }
+    }
+
     if (msg.payload.version === 0) {
         return validateWeb3IdCredentialStatements(msg.payload.challenge, parse(msg.payload.statements));
     }
@@ -453,8 +481,17 @@ export const loadWeb3IdBackupHandler: ExtensionMessageHandler = (_msg, _sender, 
  * i.e. it is a single account credential statement with a single atomic statement, which is an age statement.
  * n.b. We have this to filter some request to a special page for age statements.
  */
-export function isAgeProof(payload: { statements: string; verificationRequestV1: string; version: number }): boolean {
+export function isAgeProof(payload: {
+    statements: string;
+    verificationRequestV1: string;
+    version: number;
+    anyOf?: string;
+}): boolean {
     try {
+        // The single-age shortcut cannot display alternatives.
+        if (payload.anyOf !== undefined) {
+            return false;
+        }
         let statements: CredentialStatements = [];
         if (payload.version === 0) statements = parse(payload.statements);
         if (payload.version === 1) {

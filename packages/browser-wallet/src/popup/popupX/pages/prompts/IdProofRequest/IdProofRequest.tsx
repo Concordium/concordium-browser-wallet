@@ -3,6 +3,10 @@ import { useLocation } from 'react-router-dom';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { Trans, useTranslation } from 'react-i18next';
 import { IdStatement, StatementTypes, RevealStatement, IdProofOutput } from '@concordium/web-sdk';
+import { CreationStatus } from '@shared/storage/types';
+import type { ProofAlternative } from '@concordium/browser-wallet-api-helpers';
+import { approvedProof, ProofOptions, useProofChoice } from '@popup/shared/ProofOptions';
+import { canProveStatement } from '@shared/utils/proof-helpers';
 import { InternalMessageType } from '@messaging';
 
 import { popupMessageHandler } from '@popup/shared/message-handler';
@@ -29,7 +33,7 @@ import { DisplayRevealStatement, DisplaySecretStatement } from './DisplayStateme
 import { SecretStatement } from './DisplayStatement/utils';
 
 type Props = {
-    onSubmit(proof: IdProofOutput): void;
+    onSubmit(proof: IdProofOutput | ProofAlternative<IdProofOutput>): void;
     onReject(reason?: string): void;
 };
 
@@ -37,7 +41,8 @@ interface Location {
     state: {
         payload: {
             accountAddress: string;
-            statement: IdStatement;
+            statement?: IdStatement;
+            anyOf?: IdStatement[];
             challenge: string;
             url: string;
         };
@@ -109,7 +114,7 @@ export function ProofStatusPrompt<P>({ proof, onSuccess, onError, onClose, messa
 
 export default function IdProofRequest({ onReject, onSubmit }: Props) {
     const { state } = useLocation() as Location;
-    const { statement, challenge, url, accountAddress: account } = state.payload;
+    const { statement: single, anyOf, challenge, url, accountAddress: account } = state.payload;
     const { onClose, withClose } = useContext(fullscreenPromptContext);
     const { t } = useTranslation('x', { keyPrefix: 'prompts.idProofRequestX' });
     const { loading: identityLoading, value: identity } = useAtomValue(identityByAddressAtomFamily(account));
@@ -120,12 +125,22 @@ export default function IdProofRequest({ onReject, onSubmit }: Props) {
     const recoveryPhrase = useDecryptedSeedPhrase((e) => addToast(e.message));
     const dappName = displayUrl(url);
     const [creatingProof, setCreatingProof] = useState<boolean>(false);
-    const [canProve, setCanProve] = useState(statement.length > 0);
+    const choice = useProofChoice(
+        anyOf?.map(
+            (option) =>
+                credential?.status === CreationStatus.Confirmed &&
+                !!identity &&
+                option.every((predicate) => canProveStatement(predicate, identity))
+        )
+    );
+    const statement = choice ? anyOf?.[choice.index] ?? [] : single ?? [];
+    const [invalid, setInvalid] = useState(false);
+    const canProve = !invalid && statement.length > 0;
     const reveals = statement.filter((s) => s.type === StatementTypes.RevealAttribute) as RevealStatement[];
     const secrets = statement.filter((s) => s.type !== StatementTypes.RevealAttribute) as SecretStatement[];
-    const [proof, setProof] = useState<Promise<IdProofOutput>>();
+    const [proof, setProof] = useState<Promise<IdProofOutput | ProofAlternative<IdProofOutput>>>();
 
-    const handleSubmit = useCallback(async () => {
+    const handleSubmit = async () => {
         if (!identity) {
             throw new Error('Missing identity');
         }
@@ -159,16 +174,12 @@ export default function IdProofRequest({ onReject, onSubmit }: Props) {
         if (idProofResult.status !== BackgroundResponseStatus.Success) {
             throw new Error(idProofResult.reason);
         }
-        return idProofResult.proof;
-    }, [credential, identity, recoveryPhrase, network]);
+        return approvedProof(idProofResult.proof, choice);
+    };
 
     useEffect(() => onClose(onReject), [onClose, onReject]);
 
-    const handleInvalidStatement = useCallback(() => {
-        if (canProve) {
-            setCanProve(false);
-        }
-    }, [canProve]);
+    const handleInvalidStatement = useCallback(() => setInvalid(true), []);
 
     if (identityLoading || !identity) {
         return null;
@@ -187,6 +198,7 @@ export default function IdProofRequest({ onReject, onSubmit }: Props) {
                         values={{ dappName }}
                     />
                 </Text.Main>
+                <ProofOptions choice={choice} disabled={creatingProof} />
                 {reveals.length !== 0 && (
                     <DisplayRevealStatement
                         dappName={dappName}
@@ -198,7 +210,7 @@ export default function IdProofRequest({ onReject, onSubmit }: Props) {
                 {secrets.map((s, i) => (
                     <DisplaySecretStatement
                         // eslint-disable-next-line react/no-array-index-key
-                        key={i} // Allow this, as we don't expect these to ever change.
+                        key={`${choice?.index}-${i}`}
                         dappName={dappName}
                         identity={identity}
                         statement={s}

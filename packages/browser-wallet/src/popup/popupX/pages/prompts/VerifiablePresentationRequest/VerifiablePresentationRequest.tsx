@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { useLocation } from 'react-router-dom';
 import { useAtomValue, useSetAtom } from 'jotai';
@@ -6,7 +6,6 @@ import { Trans, useTranslation } from 'react-i18next';
 import {
     AttributeKey,
     CommitmentInput,
-    ConcordiumGRPCClient,
     ConcordiumHdWallet,
     createAccountDID,
     isAccountCredentialStatement,
@@ -16,7 +15,7 @@ import {
     VerifiablePresentationV1,
     VerificationRequestV1,
 } from '@concordium/web-sdk';
-import { noOp, useAsyncMemo } from 'wallet-common-helpers';
+import { noOp } from 'wallet-common-helpers';
 
 import { grpcClientAtom, networkConfigurationAtom } from '@popup/store/settings';
 import { credentialsAtom } from '@popup/store/account';
@@ -32,12 +31,15 @@ import {
 import { useConfirmedIdentities } from '@popup/shared/utils/identity-helpers';
 import { parse } from '@shared/utils/payload-helpers';
 import {
+    CreationStatus,
     ConfirmedIdentity,
     VerifiableCredential,
     VerifiableCredentialStatus,
     WalletCredential,
 } from '@shared/storage/types';
-import { getVerifiableCredentialStatus } from '@shared/utils/verifiable-credential-helpers';
+import type { ProofAlternative } from '@concordium/browser-wallet-api-helpers';
+import { approvedProof, ProofOptions } from '@popup/shared/ProofOptions';
+import { usePresentationSelection, usePresentationStatuses } from '@popup/shared/utils/usePresentationSelection';
 import { proveWeb3Request } from '@shared/utils/proof-helpers';
 import { classifyVerificationRequest, PresentationRequestKind } from '@shared/utils/consent-context';
 import Page from '@popup/popupX/shared/Page';
@@ -65,7 +67,7 @@ import { DisplayCredentialStatement } from './DisplayStatement';
 import ConsentMessage from './ConsentMessage';
 
 type Props = {
-    onSubmit(presentationString: string): void;
+    onSubmit(presentationString: string | ProofAlternative<string>): void;
     onReject(reason?: string): void;
 };
 
@@ -74,6 +76,7 @@ interface Location {
         payload: {
             challenge: string;
             statements: string;
+            anyOf?: string;
             url: string;
             verificationRequestV1: string;
             version: number;
@@ -95,20 +98,6 @@ function getIdFromCredential(
     }
 
     return createAccountDID(net, (cred as WalletCredential).credId);
-}
-
-async function getAllCredentialStatuses(
-    client: ConcordiumGRPCClient,
-    credentials: VerifiableCredential[]
-): Promise<Record<string, VerifiableCredentialStatus | undefined>> {
-    const statuses = await Promise.all(
-        credentials.map((credential) =>
-            getVerifiableCredentialStatus(client, credential.id)
-                .then((status) => [credential.id, status])
-                .catch(() => [credential.id, VerifiableCredentialStatus.Pending])
-        )
-    );
-    return Object.fromEntries(statuses);
 }
 
 function findCredentialsForStatementIssuer(
@@ -209,6 +198,7 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
     const { state } = useLocation() as Location;
     const {
         statements: rawStatements,
+        anyOf,
         challenge,
         url,
         verificationRequestV1: rawVerificationRequestV1,
@@ -223,19 +213,21 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
     const recoveryPhrase = useDecryptedSeedPhrase((e) => addToast(e.message));
     const dappName = displayUrl(url);
     const [creatingProof, setCreatingProof] = useState<boolean>(false);
-    const [currentStatementIndex, setCurrentStatementIndex] = useState<number>(0);
     const net = getNet(network);
-    const [proof, setProof] = useState<Promise<string | { proof: object }>>();
+    const [proof, setProof] = useState<Promise<string | ProofAlternative<string>>>();
 
-    const statements: StatementWithSource[] = useMemo(() => {
+    const groups: StatementWithSource[][] = useMemo(() => {
+        if (version === 0 && anyOf) {
+            return parse(anyOf);
+        }
         if (version === 0 && rawStatements) {
-            return parse(rawStatements);
+            return [parse(rawStatements)];
         }
         if (version === 1 && rawVerificationRequestV1) {
-            return getStatementsFromVerificationRequestV1(rawVerificationRequestV1);
+            return [getStatementsFromVerificationRequestV1(rawVerificationRequestV1)];
         }
-        return [];
-    }, [version, rawStatements, rawVerificationRequestV1]);
+        return [[]];
+    }, [version, rawStatements, rawVerificationRequestV1, anyOf]);
 
     const requestKind = useMemo<PresentationRequestKind>(() => {
         if (version === 1 && rawVerificationRequestV1) {
@@ -244,57 +236,68 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
         return { kind: 'identity' };
     }, [version, rawVerificationRequestV1]);
 
-    const [ids, setIds] = useState<string[]>([]);
-
     const verifiableCredentialSchemas = useAtomValue(storedVerifiableCredentialSchemasAtom);
     const identities = useConfirmedIdentities();
     const credentials = useAtomValue(credentialsAtom);
     const verifiableCredentials = useAtomValue(storedVerifiableCredentialsAtom);
 
-    // TODO filter so that we only look up VC that are viable for some statement
-    const statuses = useAsyncMemo(
-        () =>
-            verifiableCredentials.loading
-                ? Promise.resolve(undefined)
-                : getAllCredentialStatuses(client, verifiableCredentials.value),
-        undefined,
-        [verifiableCredentials.loading]
+    const statuses = usePresentationStatuses(
+        client,
+        verifiableCredentials.loading ? undefined : verifiableCredentials.value
     );
 
-    const validCredentialsOrIdentities = useMemo(() => {
+    const candidates = useMemo(() => {
         if (identities.loading || verifiableCredentials.loading || !statuses) {
             return undefined;
         }
-        return statements.map((statement) => {
-            if (statement.source?.includes('identityCredential')) {
-                return getViableIdentitiesForStatement(statement, identities.value);
-            }
-            if (isAccountCredentialStatement(statement)) {
-                return getViableAccountCredentialsForStatement(statement, identities.value, credentials);
-            }
-            if (isVerifiableCredentialStatement(statement)) {
-                return getViableWeb3IdCredentialsForStatement(statement, verifiableCredentials.value, statuses);
-            }
-            throw new Error('Unknown statement type');
-        });
-    }, [identities.loading, verifiableCredentials.loading, Boolean(statuses)]);
+        const accounts = anyOf ? credentials.filter((cred) => cred.status === CreationStatus.Confirmed) : credentials;
+        return groups.map((group) =>
+            group.map((statement) => {
+                if (statement.source?.includes('identityCredential')) {
+                    return getViableIdentitiesForStatement(statement, identities.value);
+                }
+                if (isAccountCredentialStatement(statement)) {
+                    return getViableAccountCredentialsForStatement(statement, identities.value, accounts);
+                }
+                if (isVerifiableCredentialStatement(statement)) {
+                    return getViableWeb3IdCredentialsForStatement(statement, verifiableCredentials.value, statuses);
+                }
+                throw new Error('Unknown statement type');
+            })
+        );
+    }, [
+        groups,
+        anyOf,
+        identities.loading,
+        identities.value,
+        credentials,
+        verifiableCredentials.loading,
+        verifiableCredentials.value,
+        statuses,
+    ]);
 
-    useEffect(() => {
-        if (validCredentialsOrIdentities) {
-            setIds(
-                validCredentialsOrIdentities.map((creds, index) =>
-                    creds[0] ? getIdFromCredential(creds[0], statements[index], net) : ''
-                )
-            );
-        }
-    }, [Boolean(validCredentialsOrIdentities)]);
-
-    const canProve = useMemo(
-        () => validCredentialsOrIdentities && validCredentialsOrIdentities.every((x) => x.length > 0),
-        [Boolean(validCredentialsOrIdentities)]
+    const {
+        choice,
+        statements,
+        validCredentials: validCredentialsOrIdentities,
+        ids,
+        setChosenId,
+        displayKey,
+        displayed,
+        onDisplay,
+        currentStatementIndex,
+        setCurrentStatementIndex,
+        canProve,
+    } = usePresentationSelection<StatementWithSource, WalletCredential | VerifiableCredential | ConfirmedIdentity>(
+        groups,
+        candidates,
+        anyOf !== undefined,
+        (cred, statement) => getIdFromCredential(cred, statement, net)
     );
 
-    const handleSubmit = useCallback(async () => {
+    const waitingForDisplay =
+        !!choice && canProve && isVerifiableCredentialStatement(statements[currentStatementIndex]) && !displayed;
+    const handleSubmit = async () => {
         if (!recoveryPhrase) {
             throw new Error('Missing recovery phrase');
         }
@@ -403,8 +406,8 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
             proofClaims: parsedStatements,
         };
 
-        setProof(proveWeb3Request(request, commitmentInputs, global));
-    }, [recoveryPhrase, network, ids, verifiableCredentials.loading, identities.loading]);
+        return approvedProof(await proveWeb3Request(request, commitmentInputs, global), choice);
+    };
 
     useEffect(() => onClose(onReject), [onClose, onReject]);
 
@@ -446,6 +449,19 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
         headerKey = 'consent.headerWithProofs';
     }
 
+    if (choice && !canProve) {
+        return (
+            <Page>
+                <Page.Top heading={title} />
+                <Text.Main>{dappName}</Text.Main>
+                <ProofOptions choice={choice} disabled />
+                <Page.Footer>
+                    <Button.Main variant="secondary" onClick={() => withClose(onReject)()} label={t('reject')} />
+                </Page.Footer>
+            </Page>
+        );
+    }
+
     if (!canProve) {
         return (
             <DisplayNotProvable
@@ -461,7 +477,7 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
 
     return (
         <>
-            <ProofStatusPrompt<string | { proof: object }>
+            <ProofStatusPrompt<string | ProofAlternative<string>>
                 proof={proof}
                 onSuccess={onSubmit}
                 onError={onReject}
@@ -485,20 +501,17 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
                         withProofs={requestKind.kind === 'consentWithProofs'}
                     />
                 )}
+                {currentStatementIndex === 0 && <ProofOptions choice={choice} disabled={creatingProof} />}
                 <DisplayCredentialStatement
                     dappName={dappName}
                     validCredentials={validCredentialsOrIdentities[currentStatementIndex]}
                     credentialStatement={statements[currentStatementIndex]}
                     net={net}
-                    key={currentStatementIndex}
+                    key={displayKey}
+                    displayKey={choice ? displayKey : undefined}
+                    onDisplay={onDisplay}
                     chosenId={ids[currentStatementIndex]}
-                    setChosenId={(newId) =>
-                        setIds((currentIds) => {
-                            const newIds = [...currentIds];
-                            newIds[currentStatementIndex] = newId;
-                            return newIds;
-                        })
-                    }
+                    setChosenId={setChosenId}
                 />
                 <Page.Footer>
                     <div className="verifiable-presentation-request__progress">
@@ -512,6 +525,7 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
                                         currentStatementIndex === i &&
                                             'verifiable-presentation-request__progress-dot--active'
                                     )}
+                                    disabled={creatingProof || (!!choice && i > currentStatementIndex)}
                                     onClick={() => setCurrentStatementIndex(i)}
                                 />
                             ))}
@@ -534,13 +548,14 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
                         <Button.Main
                             onClick={() => {
                                 setCreatingProof(true);
-                                handleSubmit();
+                                setProof(handleSubmit());
                             }}
-                            disabled={creatingProof || !canProve}
+                            disabled={creatingProof || !canProve || waitingForDisplay}
                             label={requestKind.kind === 'consentWithProofs' ? t('authorise') : t('approve')}
                         />
                     ) : (
                         <Button.Main
+                            disabled={creatingProof || waitingForDisplay}
                             onClick={() => setCurrentStatementIndex(currentStatementIndex + 1)}
                             label={t('continue')}
                         />

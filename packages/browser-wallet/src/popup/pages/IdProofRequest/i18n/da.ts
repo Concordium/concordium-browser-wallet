@@ -18,6 +18,7 @@ const da: typeof en = {
             body: 'Zero-knowledge beviser er en måde at bevise noget overfor en service eller dApp, uden at afsløre den underliggende personlige information. Et eksempel kan være, at du beviser at du er over 18 år gammel, uden at bevise din specifikke fødselsdato. Et andet eksempel kan være, at du bor i ét ud af en række lande, uden at afsløre hvilken af disse lande du bor i.\n\nDu kan læse mere i\n<1>udvikler dokumentationen</1>.',
         },
         headers: {
+            predicate: 'Zero-knowledge bevis',
             reveal: 'Information der afsløres',
             age: 'Zero-knowledge bevis for alder',
             dob: 'Zero-knowledge bevis for fødselsdato',
@@ -38,6 +39,8 @@ const da: typeof en = {
             idDocIssuer: 'Dokumentudsteder',
         },
         proofs: {
+            inSet: 'En af {{values}}',
+            notInSet: 'Ingen af {{values}}',
             ageMin: '{{age}} år gammel eller ældre',
             ageMax: '{{age}} år gammel eller yngre',
             ageExact: '{{ age }} år gammel',

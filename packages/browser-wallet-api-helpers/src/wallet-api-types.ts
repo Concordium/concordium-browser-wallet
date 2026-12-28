@@ -143,6 +143,12 @@ type EventListeners = Listeners<EventType.AccountChanged, [accountAddress: strin
     Listeners<EventType.ChainChanged, [chain: string]> &
     Listeners<EventType.AccountDisconnected, [accountAddress: string]>;
 
+/** The index is a zero-based hint. The verifier must check the proof against its own complete alternative. */
+export type ProofAlternative<T> = {
+    alternativeIndex: number;
+    proof: T;
+};
+
 interface MainWalletApi {
     /**
      * Sends a transaction to the Concordium Wallet and awaits the users action. Note that a header is not sent, and will be constructed by the wallet itself.
@@ -406,6 +412,16 @@ interface MainWalletApi {
     ): Promise<IdProofOutput>;
 
     /**
+     * Request one of the given complete ID statements for the connected account, in one prompt.
+     * All predicates in the approved alternative must hold. Feature-detect on older wallets.
+     */
+    requestIdProofAnyOf?(
+        accountAddress: AccountAddressSource,
+        alternatives: IdStatement[],
+        challenge: string
+    ): Promise<ProofAlternative<IdProofOutput>>;
+
+    /**
      * Requests that a web3IdCredential is added to the wallet.
      * Note that this will throw an error if the dApp is not allowlisted, locked, or if the user rejects adding the credential.
      * @param credential the web3IdCredential that should be added to the wallet
@@ -428,6 +444,16 @@ interface MainWalletApi {
      * @returns The presentation for the statements.
      */
     requestVerifiablePresentation(challenge: string, statements: CredentialStatements): Promise<VerifiablePresentation>;
+
+    /**
+     * Request one complete set of account and/or Web3 ID credential statements in one prompt.
+     * Each alternative is a conjunction. Only predicates are allowed, never raw attribute reveals.
+     * A rejection ends the whole request. Feature-detect on older wallets.
+     */
+    requestVerifiablePresentationAnyOf?(
+        challenge: string,
+        alternatives: CredentialStatements[]
+    ): Promise<ProofAlternative<VerifiablePresentation>>;
 
     /**
      * Request that the user provides a proof for the given statements with Verification Request Anchor.

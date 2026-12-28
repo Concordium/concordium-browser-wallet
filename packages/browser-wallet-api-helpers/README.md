@@ -247,6 +247,57 @@ const provider = await detectConcordiumProvider();
 const verifiablePresentation = await provider.requestVerifiablePresentation(challenge, statement);
 ```
 
+### Request one of several proofs
+
+Use `requestIdProofAnyOf(accountAddress, alternatives, challenge)` for an account-bound ID proof or
+`requestVerifiablePresentationAnyOf(challenge, alternatives)` for a presentation using account credentials,
+Web3 ID credentials, or both. Feature-detect the methods on older wallets. Existing requests still require
+all their statements. Anchored V1 requests and consent messages remain bound to their exact original request.
+
+The outer list is **OR**. Each of its 1 to 8 entries is a complete **AND** request in the usual SDK format.
+Repeat mandatory checks in every entry. Keep predicates that must hold for the same credential together in
+one credential statement. For instance, a verifier that accepts three distinct kinds of geographic evidence
+can offer `(adult AND residence) OR (adult AND nationality) OR (adult AND document issuer)`. A service that
+requires residence alone must never offer nationality or document issuer as substitutes.
+
+```typescript
+import type { CredentialStatements, IdStatement, VerifiableCredentialStatement } from '@concordium/web-sdk';
+
+// The verifier supplies the challenge, issuer lists, predicates and allowed combinations.
+const idOptions: IdStatement[] = countryPredicates.map((predicate) => [adultPredicate, predicate]);
+if (provider.requestIdProofAnyOf) {
+    const { alternativeIndex, proof } = await provider.requestIdProofAnyOf(accountAddress, idOptions, challenge);
+    await submitIdProof(alternativeIndex, proof);
+}
+
+// Web3 ID fields and values follow the issuer's schema. Either membership or certification
+// is acceptable here, and each alternative also requires the same account credential statement.
+const membership: VerifiableCredentialStatement = {
+    idQualifier: { type: 'sci', issuers: membershipRegistries },
+    statement: [{ type: 'AttributeInSet', attributeTag: 'tier', set: ['gold', 'platinum'] }],
+};
+const certification: VerifiableCredentialStatement = {
+    idQualifier: { type: 'sci', issuers: certificationRegistries },
+    statement: [{ type: 'AttributeInRange', attributeTag: 'level', lower: 3n, upper: 10n }],
+};
+const options: CredentialStatements[] = [[accountStatement, membership], [accountStatement, certification]];
+if (provider.requestVerifiablePresentationAnyOf) {
+    const { alternativeIndex, proof } = await provider.requestVerifiablePresentationAnyOf(challenge, options);
+    await submitPresentation(alternativeIndex, proof);
+}
+```
+
+These are independent examples. Make one request using the API appropriate for your service.
+The wallet checks all options locally, initially shows the first satisfiable one and lets the user review
+another available option before approving. Reject ends the entire request. Never retry on rejection.
+Only range, membership and non-membership predicates are eligible. Raw attribute reveals require a separate request.
+
+The returned `proof` is the usual SDK proof or presentation for one option. The verifier learns which option
+the user chose. The zero-based `alternativeIndex` is an untrusted routing hint, not a signed policy decision.
+The server must verify the proof against its own stored challenge and **one complete allowed option**, including
+every mandatory predicate, credential grouping, issuer, credential validity and any required account binding.
+Never authorize based on the index or client-supplied policy alone. Do not infer that other options failed.
+
 ## Events
 
 ### Account changed

@@ -15,6 +15,12 @@ const t: typeof en = {
         confirmed: 'Godkendt af',
         rejected: 'Afvist af',
     },
+    proofOptions: {
+        choose: 'Vælg et bevis',
+        option: 'Mulighed {{number}}',
+        notice: 'Webstedet accepterer flere muligheder og kan se, hvilken du godkender. Hvis du afviser, annulleres hele anmodningen.',
+        none: 'Ingen af de ønskede beviser kan dannes med dine tilgængelige legitimationsoplysninger.',
+    },
     idAttributes: {
         countryOfResidence: 'Bopælsland',
         firstName: 'Fornavn',

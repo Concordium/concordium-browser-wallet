@@ -14,6 +14,7 @@ import {
 import { CredentialStatements } from '@concordium/web-sdk/web3-id';
 import {
     WalletApi as IWalletApi,
+    ProofAlternative,
     EventType,
     SignMessageObject,
     SmartContractParameters,
@@ -34,6 +35,7 @@ import * as JSONBig from 'json-bigint';
 import { stringify } from './util';
 import { BWGRPCTransport } from './gRPC-transport';
 import {
+    sanitizeAccountAddress,
     sanitizeAddCIS2TokensInput,
     sanitizeRequestIdProofInput,
     sanitizeSendTransactionInput,
@@ -282,6 +284,25 @@ class WalletApi extends EventEmitter implements IWalletApi {
         return res.result;
     }
 
+    public async requestIdProofAnyOf(
+        accountAddress: AccountAddressSource,
+        alternatives: IdStatement[],
+        challenge: string
+    ) {
+        const res = await this.messageHandler.sendMessage<MessageStatusWrapper<ProofAlternative<IdProofOutput>>>(
+            MessageType.IdProof,
+            {
+                accountAddress: AccountAddress.toBase58(sanitizeAccountAddress(accountAddress)),
+                anyOf: alternatives,
+                challenge,
+            }
+        );
+        if (!res.success) {
+            throw new Error(res.message);
+        }
+        return res.result;
+    }
+
     public async addWeb3IdCredential(
         credential: APIVerifiableCredential,
         metadataUrl: MetadataUrl,
@@ -338,6 +359,20 @@ class WalletApi extends EventEmitter implements IWalletApi {
         }
 
         return VerifiablePresentation.fromString(res.result);
+    }
+
+    public async requestVerifiablePresentationAnyOf(challenge: HexString, alternatives: CredentialStatements[]) {
+        const res = await this.messageHandler.sendMessage<MessageStatusWrapper<ProofAlternative<string>>>(
+            MessageType.Web3IdProof,
+            { anyOf: stringify(alternatives), challenge, version: 0 }
+        );
+        if (!res.success) {
+            throw new Error(res.message);
+        }
+        return {
+            alternativeIndex: res.result.alternativeIndex,
+            proof: VerifiablePresentation.fromString(res.result.proof),
+        };
     }
 
     public async requestVerifiablePresentationV1(request: VerificationRequestV1.Type) {

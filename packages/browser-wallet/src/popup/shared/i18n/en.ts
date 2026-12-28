@@ -15,6 +15,12 @@ const t = {
         confirmed: 'Verified by',
         rejected: 'Rejected by',
     },
+    proofOptions: {
+        choose: 'Choose a proof',
+        option: 'Option {{number}}',
+        notice: 'The site accepts alternatives. It will see which option you approve. Reject cancels the entire request.',
+        none: 'None of the requested proof options can be satisfied with your available credentials.',
+    },
     idAttributes: {
         countryOfResidence: 'Country of residence',
         firstName: 'First name',

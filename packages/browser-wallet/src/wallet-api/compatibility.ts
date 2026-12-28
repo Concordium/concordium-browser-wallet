@@ -49,7 +49,7 @@ export function isGtuAmount(cand: any): cand is GtuAmount {
     return cand && typeof cand.microGtuAmount === 'bigint';
 }
 
-function sanitizeAccountAddress(accountAddress: AccountAddressSource): AccountAddress.Type {
+export function sanitizeAccountAddress(accountAddress: AccountAddressSource): AccountAddress.Type {
     return typeof accountAddress === 'string'
         ? AccountAddress.fromBase58(accountAddress)
         : AccountAddress.fromBase58(accountAddress.address);

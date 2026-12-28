@@ -1,3 +1,4 @@
+import type { ProofAlternative } from '@concordium/browser-wallet-api-helpers';
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { noOp } from 'wallet-common-helpers';
@@ -10,8 +11,8 @@ import { AccountTransactionSignature, IdProofOutput } from '@concordium/web-sdk'
 const html = document.getElementsByTagName('html').item(0);
 
 type PromptKey =
-    | keyof Omit<typeof absoluteRoutes['prompt'], 'path'>
-    | keyof Omit<typeof absoluteRoutesX['prompt'], 'path' | 'config'>;
+    | keyof Omit<(typeof absoluteRoutes)['prompt'], 'path'>
+    | keyof Omit<(typeof absoluteRoutesX)['prompt'], 'path' | 'config'>;
 
 const getRouteAndReplace = (pathname: string, promptKey: PromptKey) => {
     const isPopupX = html?.classList.contains('popup-x');
@@ -82,8 +83,8 @@ export type MessagePromptHandlersType = {
     handleSignMessageResponse: (response: MessageStatusWrapper<AccountTransactionSignature>) => void;
     handleSignCIS3MessageResponse: (response: MessageStatusWrapper<AccountTransactionSignature>) => void;
     handleAddTokensResponse: (response: MessageStatusWrapper<string[]>) => void;
-    handleIdProofResponse: (response: MessageStatusWrapper<IdProofOutput>) => void;
-    handleWeb3IdProofResponse: (response: MessageStatusWrapper<string>) => void;
+    handleIdProofResponse: (response: MessageStatusWrapper<IdProofOutput | ProofAlternative<IdProofOutput>>) => void;
+    handleWeb3IdProofResponse: (response: MessageStatusWrapper<string | ProofAlternative<string>>) => void;
     handleAgeProofResponse: (response: MessageStatusWrapper<string>) => void;
 };
 
@@ -117,13 +118,12 @@ export function useMessagePromptHandlers(): MessagePromptHandlersType {
         InternalMessageType.AddTokens,
         'addTokens'
     );
-    const handleIdProofResponse = useMessagePrompt<MessageStatusWrapper<IdProofOutput>>(
-        InternalMessageType.IdProof,
-        'idProof'
-    );
+    const handleIdProofResponse = useMessagePrompt<
+        MessageStatusWrapper<IdProofOutput | ProofAlternative<IdProofOutput>>
+    >(InternalMessageType.IdProof, 'idProof');
 
     // We manually stringify the presentation
-    const handleWeb3IdProofResponse = useMessagePrompt<MessageStatusWrapper<string>>(
+    const handleWeb3IdProofResponse = useMessagePrompt<MessageStatusWrapper<string | ProofAlternative<string>>>(
         InternalMessageType.Web3IdProof,
         'web3IdProof'
     );

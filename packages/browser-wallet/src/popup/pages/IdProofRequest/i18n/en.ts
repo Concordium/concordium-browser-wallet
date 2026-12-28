@@ -16,6 +16,7 @@ export default {
             body: 'Zero-knowledge proofs are a way of proving something to a service or dApp without revealing the exact personal information. One example can be that you prove that you are over 18 years old without revealing your exact age. Another example could be proving your residency is within a given set of countries without revealing which of those countries you reside within.\n\nYou can read more in\n<1>the developer documentation</1>.',
         },
         headers: {
+            predicate: 'Zero-knowledge proof',
             reveal: 'Information to reveal',
             age: 'Zero-knowledge proof of age',
             dob: 'Zero-knowledge proof of date of birth',
@@ -36,6 +37,8 @@ export default {
             idDocIssuer: 'Document issuer',
         },
         proofs: {
+            inSet: 'One of {{values}}',
+            notInSet: 'None of {{values}}',
             ageMin: '{{age}} years or older',
             ageMax: '{{age}} years or younger',
             ageBetween: '{{ageMin}} to {{ageMax}} years old',

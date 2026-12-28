@@ -2,6 +2,7 @@ import { getIdProof, IdProofInput, IdProofOutput, verifyIdstatement } from '@con
 import { BackgroundResponseStatus, ProofBackgroundResponse } from '@shared/utils/types';
 import { ExtensionMessageHandler, MessageStatusWrapper } from '@messaging';
 import { isHex } from 'wallet-common-helpers';
+import { checkIdAlternatives } from './proof-alternatives';
 import { RunCondition } from './window-management';
 
 async function createIdProof(input: IdProofInput): Promise<ProofBackgroundResponse<IdProofOutput>> {
@@ -20,17 +21,24 @@ export const createIdProofHandler: ExtensionMessageHandler = (msg, _sender, resp
 };
 
 /**
- * Run condition which looks up URL in connected sites for the provided account. Runs handler if URL is included in connected sites.
+ * Validate the full ID request after the existing account permission check.
  */
 export const runIfValidProof: RunCondition<MessageStatusWrapper<undefined>> = async (msg) => {
-    if (!isHex(msg.payload.challenge)) {
+    if (typeof msg.payload.challenge !== 'string' || !isHex(msg.payload.challenge)) {
         return {
             run: false,
             response: { success: false, message: `Challenge is invalid, it should be a HEX encoded string` },
         };
     }
     try {
-        verifyIdstatement(msg.payload.statement);
+        if (msg.payload.anyOf !== undefined) {
+            if (msg.payload.statement !== undefined) {
+                throw new Error('Ambiguous ID proof request');
+            }
+            checkIdAlternatives(msg.payload.anyOf);
+        } else {
+            verifyIdstatement(msg.payload.statement);
+        }
         return { run: true };
     } catch (e) {
         return {

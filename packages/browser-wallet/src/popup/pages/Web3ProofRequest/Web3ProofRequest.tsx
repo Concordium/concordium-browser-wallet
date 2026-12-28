@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { useLocation } from 'react-router-dom';
 import { useAtomValue, useSetAtom } from 'jotai';
@@ -8,7 +8,6 @@ import {
     RequestStatement,
     ConcordiumHdWallet,
     isAccountCredentialStatement,
-    ConcordiumGRPCClient,
     CommitmentInput,
     isVerifiableCredentialStatement,
     CredentialStatement,
@@ -32,12 +31,19 @@ import {
 } from '@popup/store/verifiable-credential';
 import { useConfirmedIdentities } from '@popup/shared/utils/identity-helpers';
 import { parse } from '@shared/utils/payload-helpers';
-import { VerifiableCredential, VerifiableCredentialStatus, WalletCredential } from '@shared/storage/types';
-import { getVerifiableCredentialStatus } from '@shared/utils/verifiable-credential-helpers';
-import { noOp, useAsyncMemo } from 'wallet-common-helpers';
+import {
+    CreationStatus,
+    VerifiableCredential,
+    VerifiableCredentialStatus,
+    WalletCredential,
+} from '@shared/storage/types';
+import { noOp } from 'wallet-common-helpers';
 import CloseIcon from '@assets/svg/cross.svg';
 import BackIcon from '@assets/svg/arrow_backward.svg';
 import ContinueIcon from '@assets/svg/arrow_forward.svg';
+import type { ProofAlternative } from '@concordium/browser-wallet-api-helpers';
+import { approvedProof, ProofOptions } from '@popup/shared/ProofOptions';
+import { usePresentationSelection, usePresentationStatuses } from '@popup/shared/utils/usePresentationSelection';
 import { proveWeb3Request } from '@shared/utils/proof-helpers';
 import {
     createWeb3IdDIDFromCredential,
@@ -51,7 +57,7 @@ import {
 import { DisplayCredentialStatement } from './DisplayStatement';
 
 type Props = {
-    onSubmit(presentationString: string): void;
+    onSubmit(presentationString: string | ProofAlternative<string>): void;
     onReject(): void;
 };
 
@@ -60,6 +66,7 @@ interface Location {
         payload: {
             challenge: string;
             statements: string;
+            anyOf?: string;
             url: string;
         };
     };
@@ -73,20 +80,6 @@ function getIdFromCredential(
     return isVerifiableCredentialStatement(statement)
         ? createWeb3IdDIDFromCredential(cred as VerifiableCredential, net)
         : createAccountDID(net, (cred as WalletCredential).credId);
-}
-
-async function getAllCredentialStatuses(
-    client: ConcordiumGRPCClient,
-    credentials: VerifiableCredential[]
-): Promise<Record<string, VerifiableCredentialStatus | undefined>> {
-    const statuses = await Promise.all(
-        credentials.map((credential) =>
-            getVerifiableCredentialStatus(client, credential.id)
-                .then((status) => [credential.id, status])
-                .catch(() => [credential.id, VerifiableCredentialStatus.Pending])
-        )
-    );
-    return Object.fromEntries(statuses);
 }
 
 function findCredentialsForStatementIssuer(
@@ -170,7 +163,7 @@ function DisplayNotProvable({
 
 export default function Web3ProofRequest({ onReject, onSubmit }: Props) {
     const { state } = useLocation() as Location;
-    const { statements: rawStatements, challenge, url } = state.payload;
+    const { statements: rawStatements, anyOf, challenge, url } = state.payload;
     const { onClose, withClose } = useContext(fullscreenPromptContext);
     const { t } = useTranslation('web3IdProofRequest');
     const network = useAtomValue(networkConfigurationAtom);
@@ -179,59 +172,72 @@ export default function Web3ProofRequest({ onReject, onSubmit }: Props) {
     const recoveryPhrase = useDecryptedSeedPhrase((e) => addToast(e.message));
     const dappName = displayUrl(url);
     const [creatingProof, setCreatingProof] = useState<boolean>(false);
-    const [currentStatementIndex, setCurrentStatementIndex] = useState<number>(0);
     const net = getNet(network);
 
-    const statements: CredentialStatements = useMemo(() => parse(rawStatements), [rawStatements]);
-
-    const [ids, setIds] = useState<string[]>([]);
+    const groups: CredentialStatements[] = useMemo(
+        () => (anyOf ? parse(anyOf) : [parse(rawStatements)]),
+        [anyOf, rawStatements]
+    );
 
     const verifiableCredentialSchemas = useAtomValue(storedVerifiableCredentialSchemasAtom);
     const identities = useConfirmedIdentities();
     const credentials = useAtomValue(credentialsAtom);
     const verifiableCredentials = useAtomValue(storedVerifiableCredentialsAtom);
 
-    // TODO filter so that we only look up VC that are viable for some statement
-    const statuses = useAsyncMemo(
-        () =>
-            verifiableCredentials.loading
-                ? Promise.resolve(undefined)
-                : getAllCredentialStatuses(client, verifiableCredentials.value),
-        undefined,
-        [verifiableCredentials.loading]
+    const statuses = usePresentationStatuses(
+        client,
+        verifiableCredentials.loading ? undefined : verifiableCredentials.value
     );
 
-    const validCredentials = useMemo(() => {
+    const candidates = useMemo(() => {
         if (identities.loading || verifiableCredentials.loading || !statuses) {
             return undefined;
         }
-        return statements.map((statement) => {
-            if (isAccountCredentialStatement(statement)) {
-                return getViableAccountCredentialsForStatement(statement, identities.value, credentials);
-            }
-            if (isVerifiableCredentialStatement(statement)) {
-                return getViableWeb3IdCredentialsForStatement(statement, verifiableCredentials.value, statuses);
-            }
-            throw new Error('Unknown statement type');
-        });
-    }, [identities.loading, verifiableCredentials.loading, Boolean(statuses)]);
+        const accounts = anyOf ? credentials.filter((cred) => cred.status === CreationStatus.Confirmed) : credentials;
+        return groups.map((group) =>
+            group.map((statement) => {
+                if (isAccountCredentialStatement(statement)) {
+                    return getViableAccountCredentialsForStatement(statement, identities.value, accounts);
+                }
+                if (isVerifiableCredentialStatement(statement)) {
+                    return getViableWeb3IdCredentialsForStatement(statement, verifiableCredentials.value, statuses);
+                }
+                throw new Error('Unknown statement type');
+            })
+        );
+    }, [
+        groups,
+        anyOf,
+        identities.loading,
+        identities.value,
+        credentials,
+        verifiableCredentials.loading,
+        verifiableCredentials.value,
+        statuses,
+    ]);
 
-    useEffect(() => {
-        if (validCredentials) {
-            setIds(
-                validCredentials.map((creds, index) =>
-                    creds[0] ? getIdFromCredential(creds[0], statements[index], net) : ''
-                )
-            );
-        }
-    }, [Boolean(validCredentials)]);
-
-    const canProve = useMemo(
-        () => validCredentials && validCredentials.every((x) => x.length > 0),
-        [Boolean(validCredentials)]
+    const {
+        choice,
+        statements,
+        validCredentials,
+        ids,
+        setChosenId,
+        displayKey,
+        displayed,
+        onDisplay,
+        currentStatementIndex,
+        setCurrentStatementIndex,
+        canProve,
+    } = usePresentationSelection<CredentialStatement, WalletCredential | VerifiableCredential>(
+        groups,
+        candidates,
+        anyOf !== undefined,
+        (cred, statement) => getIdFromCredential(cred, statement, net)
     );
 
-    const handleSubmit = useCallback(async () => {
+    const waitingForDisplay =
+        !!choice && canProve && isVerifiableCredentialStatement(statements[currentStatementIndex]) && !displayed;
+    const handleSubmit = async () => {
         if (!recoveryPhrase) {
             throw new Error('Missing recovery phrase');
         }
@@ -270,8 +276,8 @@ export default function Web3ProofRequest({ onReject, onSubmit }: Props) {
             credentialStatements: parsedStatements,
         };
 
-        return proveWeb3Request(request, commitmentInputs, global);
-    }, [recoveryPhrase, network, ids, verifiableCredentials.loading, identities.loading]);
+        return approvedProof(await proveWeb3Request(request, commitmentInputs, global), choice);
+    };
 
     useEffect(() => onClose(onReject), [onClose, onReject]);
 
@@ -283,6 +289,16 @@ export default function Web3ProofRequest({ onReject, onSubmit }: Props) {
         !ids.length
     ) {
         return null;
+    }
+
+    if (choice && !canProve) {
+        return (
+            <ExternalRequestLayout>
+                <p>{dappName}</p>
+                <ProofOptions choice={choice} disabled />
+                <Button onClick={withClose(onReject)}>{t('reject')}</Button>
+            </ExternalRequestLayout>
+        );
     }
 
     if (!canProve) {
@@ -299,21 +315,18 @@ export default function Web3ProofRequest({ onReject, onSubmit }: Props) {
 
     return (
         <ExternalRequestLayout className="web3-id-proof-request__statement-container">
+            {currentStatementIndex === 0 && <ProofOptions choice={choice} disabled={creatingProof} />}
             <DisplayCredentialStatement
                 className="m-t-10:not-first"
                 dappName={dappName}
                 validCredentials={validCredentials[currentStatementIndex]}
                 credentialStatement={statements[currentStatementIndex]}
                 net={net}
-                key={currentStatementIndex}
+                key={displayKey}
+                displayKey={choice ? displayKey : undefined}
+                onDisplay={onDisplay}
                 chosenId={ids[currentStatementIndex]}
-                setChosenId={(newId) =>
-                    setIds((currentIds) => {
-                        const newIds = [...currentIds];
-                        newIds[currentStatementIndex] = newId;
-                        return newIds;
-                    })
-                }
+                setChosenId={setChosenId}
                 showDescription
             />
             <div className="web3-id-proof-request__actions flex">
@@ -328,6 +341,7 @@ export default function Web3ProofRequest({ onReject, onSubmit }: Props) {
                                     currentStatementIndex === i && 'web3-id-proof-request__progress-dot--active'
                                 )}
                                 clear
+                                disabled={creatingProof || (!!choice && i > currentStatementIndex)}
                                 onClick={() => setCurrentStatementIndex(i)}
                             />
                         ))}
@@ -364,7 +378,7 @@ export default function Web3ProofRequest({ onReject, onSubmit }: Props) {
                                     );
                                 });
                         }}
-                        disabled={creatingProof || !canProve}
+                        disabled={creatingProof || !canProve || waitingForDisplay}
                     >
                         {creatingProof ? (
                             <PendingArrows className="loading svg-white web3-id-proof-request__loading-icon" />
@@ -375,6 +389,7 @@ export default function Web3ProofRequest({ onReject, onSubmit }: Props) {
                 ) : (
                     <Button
                         className="flex-center web3-id-proof-request__continue-button new-button-styling newButton"
+                        disabled={creatingProof || waitingForDisplay}
                         onClick={() => setCurrentStatementIndex(currentStatementIndex + 1)}
                     >
                         {t('continue')}
