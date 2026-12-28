@@ -34,6 +34,7 @@ import {
 import i18n from '@popup/shell/i18n';
 import { useAtomValue } from 'jotai';
 import { addPendingTransactionAtom, selectedPendingTransactionsAtom } from '@popup/store/transactions';
+import { logError } from '@shared/utils/log-helpers';
 import { DEFAULT_TRANSACTION_EXPIRY } from '@shared/constants/time';
 import { useCallback } from 'react';
 import { grpcClientAtom } from '@popup/store/settings';
@@ -372,7 +373,12 @@ export function useTransactionSubmit(sender: AccountAddress.Type, type: AccountT
 
             const hash = await sendTransaction(grpc, transaction, key!);
             const pending = createPendingTransactionFromAccountTransaction(transaction, hash, cost.microCcdAmount);
-            await addPendingTransaction(pending);
+            // The node has already accepted the transaction. Preserve its hash even if local tracking fails.
+            try {
+                await addPendingTransaction(pending);
+            } catch (error) {
+                logError(error);
+            }
 
             return hash;
         },
