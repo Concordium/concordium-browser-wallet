@@ -11,8 +11,8 @@ import { AccountTransactionSignature, IdProofOutput } from '@concordium/web-sdk'
 const html = document.getElementsByTagName('html').item(0);
 
 type PromptKey =
-    | keyof Omit<(typeof absoluteRoutes)['prompt'], 'path'>
-    | keyof Omit<(typeof absoluteRoutesX)['prompt'], 'path' | 'config'>;
+    | keyof Omit<typeof absoluteRoutes['prompt'], 'path'>
+    | keyof Omit<typeof absoluteRoutesX['prompt'], 'path' | 'config'>;
 
 const getRouteAndReplace = (pathname: string, promptKey: PromptKey) => {
     const isPopupX = html?.classList.contains('popup-x');
@@ -74,6 +74,10 @@ function usePrompt(type: InternalMessageType | MessageType, promptKey: PromptKey
     );
 }
 
+// The age and general presentation routes share the same prompt. The background routes
+// only single age checks to the age shortcut, so they retain their original result shape.
+type ProofResponse<T> = MessageStatusWrapper<T | ProofAlternative<T>>;
+
 export type MessagePromptHandlersType = {
     handleConnectionResponse: (response: boolean) => void;
     handleConnectAccountsResponse: (response: MessageStatusWrapper<string[]>) => void;
@@ -83,9 +87,9 @@ export type MessagePromptHandlersType = {
     handleSignMessageResponse: (response: MessageStatusWrapper<AccountTransactionSignature>) => void;
     handleSignCIS3MessageResponse: (response: MessageStatusWrapper<AccountTransactionSignature>) => void;
     handleAddTokensResponse: (response: MessageStatusWrapper<string[]>) => void;
-    handleIdProofResponse: (response: MessageStatusWrapper<IdProofOutput | ProofAlternative<IdProofOutput>>) => void;
-    handleWeb3IdProofResponse: (response: MessageStatusWrapper<string | ProofAlternative<string>>) => void;
-    handleAgeProofResponse: (response: MessageStatusWrapper<string>) => void;
+    handleIdProofResponse: (response: ProofResponse<IdProofOutput>) => void;
+    handleWeb3IdProofResponse: (response: ProofResponse<string>) => void;
+    handleAgeProofResponse: (response: ProofResponse<string>) => void;
 };
 
 export function useMessagePromptHandlers(): MessagePromptHandlersType {
@@ -118,19 +122,17 @@ export function useMessagePromptHandlers(): MessagePromptHandlersType {
         InternalMessageType.AddTokens,
         'addTokens'
     );
-    const handleIdProofResponse = useMessagePrompt<
-        MessageStatusWrapper<IdProofOutput | ProofAlternative<IdProofOutput>>
-    >(InternalMessageType.IdProof, 'idProof');
+    const handleIdProofResponse = useMessagePrompt<ProofResponse<IdProofOutput>>(
+        InternalMessageType.IdProof,
+        'idProof'
+    );
 
     // We manually stringify the presentation
-    const handleWeb3IdProofResponse = useMessagePrompt<MessageStatusWrapper<string | ProofAlternative<string>>>(
+    const handleWeb3IdProofResponse = useMessagePrompt<ProofResponse<string>>(
         InternalMessageType.Web3IdProof,
         'web3IdProof'
     );
-    const handleAgeProofResponse = useMessagePrompt<MessageStatusWrapper<string>>(
-        InternalMessageType.AgeProof,
-        'ageProof'
-    );
+    const handleAgeProofResponse = useMessagePrompt<ProofResponse<string>>(InternalMessageType.AgeProof, 'ageProof');
 
     usePrompt(InternalMessageType.EndIdentityIssuance, 'endIdentityIssuance');
     usePrompt(InternalMessageType.RecoveryFinished, 'recovery');
