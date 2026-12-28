@@ -17,8 +17,13 @@ const t = {
     verifiedBy: 'Verified by {{idProviderName}}',
     unknown: 'Unknown',
     retry: 'Retry',
-    idpWarning: '<bold>Warning:</bold> One or more identity providers could not be processed due to a server error.',
-    idpError: '{{idProviderName}} (Error code: {{code}})',
+    idpWarning: '<bold>Restore incomplete.</bold> Some identities or accounts may be missing. Retry to check again.',
+    idpError: '{{idProviderName}} ({{code}})',
+    provider: 'Provider {{index}}',
+    network: 'Connection failed',
+    timeout: 'Request timed out',
+    invalidResponse: 'Invalid response',
+    incomplete: 'No new identities or accounts were found on the providers that responded.',
 };
 
 export default t;

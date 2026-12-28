@@ -218,13 +218,18 @@ export interface CredentialBalancePair {
     cred: WalletCredential;
     balance: string;
 }
-export interface RecoveryStatus {
+export type RecoveryProviderError = number | 'network' | 'timeout' | 'invalidResponse';
+
+export interface RecoveryProviderStatus {
+    completedProviders?: number[];
+    failedProviders?: { providerIndex: number; errorCode: RecoveryProviderError }[];
+}
+
+export interface RecoveryStatus extends RecoveryProviderStatus {
     payload: RecoveryPayload;
     identitiesToAdd?: Identity[];
     identitiesToUpdate?: Identity[];
     credentialsToAdd?: CredentialBalancePair[];
-    completedProviders?: number[];
-    failedProviders?: { providerIndex: number; errorCode: number }[];
     identityIndex?: number;
     identityGap?: number;
     credentialNumber?: number;
