@@ -1,7 +1,7 @@
 import { absoluteRoutes } from '@popup/constants/routes';
 import { fullscreenPromptContext } from '@popup/page-layouts/FullscreenPromptLayout';
 import { selectedCredentialAtom, storedAllowlistAtom } from '@popup/store/account';
-import { useAtom, useAtomValue } from 'jotai';
+import { useAtomValue } from 'jotai';
 import React, { useContext, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation } from 'react-router-dom';
@@ -10,6 +10,7 @@ import ExternalRequestLayout from '@popup/page-layouts/ExternalRequestLayout';
 import Button from '@popup/shared/Button';
 import { displayUrl } from '@popup/shared/utils/string-helpers';
 import { displayNameOrSplitAddress } from '@popup/shared/utils/account-helpers';
+import { networkConfigurationAtom } from '@popup/store/settings';
 import { handleAllowlistEntryUpdate } from '../Allowlist/util';
 
 type Props = {
@@ -22,8 +23,8 @@ export default function ConnectionRequest({ onAllow, onReject }: Props) {
     const { t } = useTranslation('connectionRequest');
     const { onClose, withClose } = useContext(fullscreenPromptContext);
     const selectedAccount = useAtomValue(selectedCredentialAtom);
-    const [allowlistLoading, setAllowlist] = useAtom(storedAllowlistAtom);
-    const allowlist = allowlistLoading.value;
+    const allowlistLoading = useAtomValue(storedAllowlistAtom);
+    const { genesisHash } = useAtomValue(networkConfigurationAtom);
     const passcode = useMemoryStoreValue(MemoryStoreKeys.Passcode);
     const [connectButtonDisabled, setConnectButtonDisabled] = useState<boolean>(false);
 
@@ -44,7 +45,9 @@ export default function ConnectionRequest({ onAllow, onReject }: Props) {
     }
 
     async function connectAccount(account: string, url: string) {
-        await handleAllowlistEntryUpdate(url, allowlist, [account], setAllowlist);
+        const existing = allowlistLoading.value[url];
+        const accounts = Array.from(new Set([...(existing ?? []), account]));
+        await handleAllowlistEntryUpdate(url, genesisHash, existing, accounts);
     }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -69,7 +72,10 @@ export default function ConnectionRequest({ onAllow, onReject }: Props) {
                         disabled={connectButtonDisabled}
                         onClick={() => {
                             setConnectButtonDisabled(true);
-                            connectAccount(selectedAccount.address, new URL(url).origin).then(withClose(onAllow));
+                            connectAccount(selectedAccount.address, new URL(url).origin).then(
+                                withClose(onAllow),
+                                withClose(onReject)
+                            );
                         }}
                     >
                         {t('actions.connect')}

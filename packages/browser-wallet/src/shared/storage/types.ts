@@ -43,6 +43,7 @@ export enum ChromeStorageKey {
     TemporaryVerifiableCredentials = 'tempVerifiableCredentials',
     TemporaryVerifiableCredentialMetadataUrls = 'tempVerifiableCredentialMetadataUrls',
     Allowlist = 'allowlist',
+    SiteAccounts = 'siteAccounts',
     Log = 'log',
 }
 

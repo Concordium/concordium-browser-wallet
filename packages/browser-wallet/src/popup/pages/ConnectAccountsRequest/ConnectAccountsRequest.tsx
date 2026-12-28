@@ -1,6 +1,6 @@
 import { fullscreenPromptContext } from '@popup/page-layouts/FullscreenPromptLayout';
 import { storedAllowlistAtom } from '@popup/store/account';
-import { useAtom } from 'jotai';
+import { useAtomValue } from 'jotai';
 import React, { useContext, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation } from 'react-router-dom';
@@ -9,6 +9,7 @@ import Button from '@popup/shared/Button';
 import { displayUrl } from '@popup/shared/utils/string-helpers';
 import { MemoryStoreKeys, useMemoryStoreValue } from '@popup/shared/utils/background-storage-helpers';
 import { absoluteRoutes } from '@popup/constants/routes';
+import { networkConfigurationAtom } from '@popup/store/settings';
 import AllowlistEntryView, { AllowlistMode } from '../Allowlist/AllowlistEntryView';
 import { handleAllowlistEntryUpdate } from '../Allowlist/util';
 
@@ -27,7 +28,8 @@ export default function ConnectAccountsRequest({ onAllow, onReject }: Props) {
     const { onClose, withClose } = useContext(fullscreenPromptContext);
     const [accountsToAdd, setAccountsToAdd] = useState<string[]>([]);
     const [connectButtonDisabled, setConnectButtonDisabled] = useState<boolean>(false);
-    const [allowListLoading, setAllowList] = useAtom(storedAllowlistAtom);
+    const allowListLoading = useAtomValue(storedAllowlistAtom);
+    const { genesisHash } = useAtomValue(networkConfigurationAtom);
     const passcode = useMemoryStoreValue(MemoryStoreKeys.Passcode);
 
     useEffect(() => onClose(onReject), [onClose, onReject]);
@@ -72,13 +74,14 @@ export default function ConnectAccountsRequest({ onAllow, onReject }: Props) {
                             setConnectButtonDisabled(true);
                             handleAllowlistEntryUpdate(
                                 new URL(url).origin,
-                                allowListLoading.value,
-                                accountsToAdd,
-                                setAllowList
+                                genesisHash,
+                                allowListLoading.value[new URL(url).origin],
+                                accountsToAdd
                             ).then(
                                 withClose(() => {
                                     onAllow(accountsToAdd);
-                                })
+                                }),
+                                withClose(onReject)
                             );
                         }}
                     >

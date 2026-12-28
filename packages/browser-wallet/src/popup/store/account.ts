@@ -1,9 +1,7 @@
-import { popupMessageHandler } from '@popup/shared/message-handler';
 import { atom } from 'jotai';
 import { selectAtom } from 'jotai/utils';
 
 import { ChromeStorageKey, WalletCredential } from '@shared/storage/types';
-import { EventType } from '@concordium/browser-wallet-api-helpers';
 import { atomWithChromeStorage } from './utils';
 
 export const credentialsAtomWithLoading = atomWithChromeStorage<WalletCredential[]>(
@@ -32,12 +30,13 @@ export const storedAllowlistAtom = atomWithChromeStorage<Record<string, string[]
     true
 );
 
+export const siteAccountsAtom = atomWithChromeStorage<Record<string, string[]>>(ChromeStorageKey.SiteAccounts, {});
 const storedAccountAtom = atomWithChromeStorage<string | undefined>(ChromeStorageKey.SelectedAccount, undefined);
 export const selectedAccountAtom = atom<string | undefined, string | undefined, Promise<void>>(
     (get) => get(storedAccountAtom),
     async (_, set, address) => {
         await set(storedAccountAtom, address);
-        popupMessageHandler.broadcast(EventType.AccountChanged, address);
+        // Programmatic wallet changes do not switch a site. Only explicit site selections notify dApps.
     }
 );
 

@@ -6,8 +6,12 @@ import Copy from '@assets/svgX/copy.svg';
 import ConcordiumLogo from '@assets/svgX/concordium-logo.svg';
 import { Search } from '@popup/popupX/shared/Form/Search';
 import Button from '@popup/popupX/shared/Button';
-import { useAtom, useAtomValue } from 'jotai';
-import { credentialsAtomWithLoading, selectedAccountAtom } from '@popup/store/account';
+import { useAtomValue } from 'jotai';
+import { generatePath, useNavigate } from 'react-router-dom';
+import { absoluteRoutes } from '@popup/popupX/constants/routes';
+import { useAccountSwitch } from '@popup/shared/SiteAccountSwitch';
+import { resolveSiteAccount } from '@shared/siteAccounts';
+import { credentialsAtomWithLoading, selectedAccountAtom, siteAccountsAtom } from '@popup/store/account';
 import { displayNameOrSplitAddress } from '@popup/shared/utils/account-helpers';
 import { useAccountInfo } from '@popup/shared/AccountInfoListenerContext';
 import { getPublicAccountAmounts, microCcdToCcd } from 'wallet-common-helpers';
@@ -46,7 +50,7 @@ function CcdBalance({ credential }: { credential: WalletCredential }) {
     );
 }
 
-type Props = { showAccountSelector: boolean; onUpdateSelectedAccount: () => void };
+type Props = { onUpdateSelectedAccount: () => void };
 
 function compareAsc(left: WalletCredential, right: WalletCredential): number {
     if (left.credName === '' && right.credName !== '') {
@@ -78,10 +82,12 @@ function AccountRow({
     credential,
     selectedAccount,
     onAccountClick,
+    status,
 }: {
     credential: WalletCredential;
     selectedAccount?: string;
     onAccountClick: () => void;
+    status?: string;
 }) {
     const accountInfo = useAccountInfo(credential);
     const isSuspended = useSuspendedStatus(accountInfo);
@@ -102,7 +108,10 @@ function AccountRow({
         >
             <div className="account">
                 {credential.address === selectedAccount && <CarretRight />}
-                <Text.AdditionalSmall>{displayNameOrSplitAddress(credential)}</Text.AdditionalSmall>
+                <div>
+                    <Text.AdditionalSmall>{displayNameOrSplitAddress(credential)}</Text.AdditionalSmall>
+                    {status && <div className="site-status">{status}</div>}
+                </div>
             </div>
             <div className="balance">
                 <Text.AdditionalSmall>
@@ -125,10 +134,12 @@ function AccountRow({
     );
 }
 
-export default function AccountSelector({ showAccountSelector, onUpdateSelectedAccount }: Props) {
+export default function AccountSelector({ onUpdateSelectedAccount }: Props) {
     const { t } = useTranslation('x', { keyPrefix: 'header.accountSelector' });
     const credentialsLoading = useAtomValue(credentialsAtomWithLoading);
-    const [selectedAccount, setSelectedAccount] = useAtom(selectedAccountAtom);
+    const selectedAccount = useAtomValue(selectedAccountAtom);
+    const nav = useNavigate();
+    const { site, approved, select, prompt, error } = useAccountSwitch(onUpdateSelectedAccount);
     const [search, setSearch] = useState('');
     const [ascSort, setAscSort] = useState(true);
     const credentials = credentialsLoading.value ?? [];
@@ -144,15 +155,45 @@ export default function AccountSelector({ showAccountSelector, onUpdateSelectedA
         [search, credentials]
     );
     const sorted = useMemo(() => filtered.sort(ascSort ? compareAsc : compareDesc), [filtered, ascSort]);
-    const onAccountClick = (address: string) => () => {
-        setSelectedAccount(address);
-        onUpdateSelectedAccount();
-    };
+    const selected = credentials.find((credential) => credential.address === selectedAccount);
+    const recent = useAtomValue(siteAccountsAtom);
+    const active = resolveSiteAccount(approved, site && recent[site.origin], selectedAccount);
+    function status(address: string) {
+        if (!approved?.length) return undefined;
+        if (address === active) return t('active');
+        return approved.includes(address) ? t('approved') : t('ask');
+    }
 
-    if (!showAccountSelector) return null;
     return (
         <div className="main-header__account-selector fade-menu-bg">
             <div className="main-header__account-selector_group">
+                {prompt}
+                {error}
+                {site && (
+                    <div className="site-heading">
+                        <span dir="ltr">{site.origin}</span>
+                        {approved && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    onUpdateSelectedAccount();
+                                    nav(
+                                        generatePath(absoluteRoutes.settings.accounts.connectedSites.edit.path, {
+                                            serviceName: encodeURIComponent(site.origin),
+                                        })
+                                    );
+                                }}
+                            >
+                                {t('manage')} ({approved.length})
+                            </button>
+                        )}
+                        {!approved?.length && selected && (
+                            <button type="button" onClick={() => select(selected, true)}>
+                                {t('connect')}
+                            </button>
+                        )}
+                    </div>
+                )}
                 <div className="main-header__account-selector_search-form">
                     <Search
                         autoFocus
@@ -172,7 +213,8 @@ export default function AccountSelector({ showAccountSelector, onUpdateSelectedA
                             key={credential.credId}
                             credential={credential}
                             selectedAccount={selectedAccount}
-                            onAccountClick={onAccountClick(credential.address)}
+                            onAccountClick={() => select(credential)}
+                            status={status(credential.address)}
                         />
                     ))}
                 </div>

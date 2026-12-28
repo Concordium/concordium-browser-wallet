@@ -1,12 +1,13 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { useAtom, useAtomValue } from 'jotai';
+import { useAtomValue } from 'jotai';
 import Page from '@popup/popupX/shared/Page';
 import Text from '@popup/popupX/shared/Text';
 import Button from '@popup/popupX/shared/Button';
 import { displayNameOrSplitAddress } from '@popup/shared/utils/account-helpers';
 import { selectedCredentialAtom, storedAllowlistAtom } from '@popup/store/account';
 import { fullscreenPromptContext } from '@popup/popupX/page-layouts/FullscreenPromptLayout';
+import { networkConfigurationAtom } from '@popup/store/settings';
 import { handleAllowlistEntryUpdate } from '@popup/pages/Allowlist/util';
 import { useUrlDisplay } from '@popup/popupX/shared/utils/helpers';
 
@@ -20,8 +21,8 @@ export default function ConnectionRequest({ onAllow, onReject }: Props) {
     const [urlDisplay, url] = useUrlDisplay();
     const { onClose, withClose } = useContext(fullscreenPromptContext);
     const selectedAccount = useAtomValue(selectedCredentialAtom);
-    const [allowlistLoading, setAllowlist] = useAtom(storedAllowlistAtom);
-    const allowlist = allowlistLoading.value;
+    const allowlistLoading = useAtomValue(storedAllowlistAtom);
+    const { genesisHash } = useAtomValue(networkConfigurationAtom);
     const [connectButtonDisabled, setConnectButtonDisabled] = useState<boolean>(false);
 
     useEffect(() => onClose(onReject), [onClose, onReject]);
@@ -31,7 +32,9 @@ export default function ConnectionRequest({ onAllow, onReject }: Props) {
     }
 
     async function connectAccount(account: string, urlString: string) {
-        await handleAllowlistEntryUpdate(urlString, allowlist, [account], setAllowlist);
+        const existing = allowlistLoading.value[urlString];
+        const accounts = Array.from(new Set([...(existing ?? []), account]));
+        await handleAllowlistEntryUpdate(urlString, genesisHash, existing, accounts);
     }
 
     return (
@@ -62,7 +65,10 @@ export default function ConnectionRequest({ onAllow, onReject }: Props) {
                     disabled={connectButtonDisabled}
                     onClick={() => {
                         setConnectButtonDisabled(true);
-                        connectAccount(selectedAccount.address, new URL(url).origin).then(withClose(onAllow));
+                        connectAccount(selectedAccount.address, new URL(url).origin).then(
+                            withClose(onAllow),
+                            withClose(onReject)
+                        );
                     }}
                 />
             </Page.Footer>

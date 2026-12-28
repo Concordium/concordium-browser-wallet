@@ -1,6 +1,6 @@
 import React, { ChangeEvent, useContext, useEffect, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { useAtom, useAtomValue } from 'jotai';
+import { useAtomValue } from 'jotai';
 import Page from '@popup/popupX/shared/Page';
 import Text from '@popup/popupX/shared/Text';
 import { useUrlDisplay } from '@popup/popupX/shared/utils/helpers';
@@ -13,6 +13,7 @@ import ArrowsUpDown from '@assets/svgX/arrows-down-up.svg';
 import { credentialsAtomWithLoading, storedAllowlistAtom } from '@popup/store/account';
 import { WalletCredential } from '@shared/storage/types';
 import { displaySplitAddressShort, useIdentityName } from '@popup/shared/utils/account-helpers';
+import { networkConfigurationAtom } from '@popup/store/settings';
 import { handleAllowlistEntryUpdate } from '@popup/pages/Allowlist/util';
 
 function compareAsc(left: WalletCredential, right: WalletCredential): number {
@@ -98,7 +99,8 @@ export default function ConnectAccount({ onAllow, onReject }: Props) {
     const [urlDisplay, url] = useUrlDisplay();
     const { onClose, withClose } = useContext(fullscreenPromptContext);
     const credentialsLoading = useAtomValue(credentialsAtomWithLoading);
-    const [allowListLoading, setAllowList] = useAtom(storedAllowlistAtom);
+    const allowListLoading = useAtomValue(storedAllowlistAtom);
+    const { genesisHash } = useAtomValue(networkConfigurationAtom);
     const credentials = credentialsLoading.value ?? [];
     const filtered = useMemo(
         () =>
@@ -153,18 +155,19 @@ export default function ConnectAccount({ onAllow, onReject }: Props) {
                 <Button.Main variant="secondary" label={t('cancel')} onClick={withClose(onReject)} />
                 <Button.Main
                     label={t('connect')}
-                    disabled={connectButtonDisabled}
+                    disabled={connectButtonDisabled || allowListLoading.loading}
                     onClick={() => {
                         setConnectButtonDisabled(true);
                         handleAllowlistEntryUpdate(
                             new URL(url).origin,
-                            allowListLoading.value,
-                            accountsToAdd,
-                            setAllowList
+                            genesisHash,
+                            allowListLoading.value[new URL(url).origin],
+                            accountsToAdd
                         ).then(
                             withClose(() => {
                                 onAllow(accountsToAdd);
-                            })
+                            }),
+                            withClose(onReject)
                         );
                     }}
                 />
