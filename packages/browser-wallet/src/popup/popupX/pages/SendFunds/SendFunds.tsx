@@ -33,7 +33,7 @@ import { useAccountInfo } from '@popup/shared/AccountInfoListenerContext';
 import { useGetTransactionFee } from '@popup/shared/utils/transaction-helpers';
 import { TokenPickerVariant } from '@popup/popupX/shared/Form/TokenAmount/View';
 import { encodeMemo, parseTokenAmount } from '@popup/popupX/shared/utils/helpers';
-import { grpcClientAtom } from '@popup/store/settings';
+import { grpcClientAtom, networkConfigurationAtom } from '@popup/store/settings';
 import { logError } from '@shared/utils/log-helpers';
 import FullscreenNotice from '@popup/popupX/shared/FullscreenNotice';
 import SendFundsConfirm from './Confirm';
@@ -146,9 +146,11 @@ function SendFunds({ address }: SendFundsProps) {
     );
 
     const [showConfirmationPage, setShowConfirmationPage] = useState(false);
-    const onSubmit = () => setShowConfirmationPage(true);
+    const onSubmit = () => {
+        if (fee && metadata && !metadata.moduleState?.denyList) setShowConfirmationPage(true);
+    };
 
-    if (accountInfo === undefined) {
+    if (credential === undefined || accountInfo === undefined) {
         return null;
     }
 
@@ -181,7 +183,7 @@ function SendFunds({ address }: SendFundsProps) {
                 </div>
                 <Page.Footer>
                     <Button.Main
-                        disabled={!form.formState.isValid || metadata?.moduleState?.denyList}
+                        disabled={!form.formState.isValid || !fee || !metadata || metadata.moduleState?.denyList}
                         onClick={form.handleSubmit(onSubmit)}
                         label={t('continue')}
                     />
@@ -193,9 +195,10 @@ function SendFunds({ address }: SendFundsProps) {
 
 export default function Loader() {
     const params = useParams();
+    const { genesisHash } = useAtomValue(networkConfigurationAtom);
     if (params.account === undefined) {
         // No account address passed in the url.
         return <Navigate to="../" />;
     }
-    return <SendFunds address={AccountAddress.fromBase58(params.account)} />;
+    return <SendFunds key={`${genesisHash}:${params.account}`} address={AccountAddress.fromBase58(params.account)} />;
 }
