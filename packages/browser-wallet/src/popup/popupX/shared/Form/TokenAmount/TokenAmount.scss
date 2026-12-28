@@ -85,6 +85,10 @@
             flex: 1;
             min-width: 0;
             margin-right: rem(4px);
+
+            &:focus::placeholder {
+                opacity: 0;
+            }
         }
 
         &_max {

@@ -33,14 +33,14 @@ import Text from '@popup/popupX/shared/Text';
 import { CommonFieldProps, RequiredControlledFieldProps, RequiredUncontrolledFieldProps } from '../common/types';
 import { makeControlled, makeUncontrolled } from '../common/utils';
 import Button from '../../Button';
-import { formatTokenAmount, parseTokenAmount, removeNumberGrouping } from '../../utils/helpers';
+import { formatTokenAmount, parseTokenAmount, normalizeTokenAmount } from '../../utils/helpers';
 import ErrorMessage from '../ErrorMessage';
 import { Cis2TokenInfo, PltTokenInfo, TokenInfo } from './util';
 import { Select } from '../Select';
 
 type AmountInputProps = Pick<
     InputHTMLAttributes<HTMLInputElement>,
-    'className' | 'type' | 'value' | 'onChange' | 'onBlur' | 'autoFocus'
+    'className' | 'type' | 'value' | 'onChange' | 'onBlur' | 'autoFocus' | 'placeholder'
 > &
     RequiredUncontrolledFieldProps<HTMLInputElement>;
 
@@ -522,7 +522,8 @@ export default function TokenAmountView(props: TokenAmountViewProps) {
             if (fractions.length > tokenDecimals) {
                 return t('form.tokenAmount.validation.incorrectDecimals', { num: tokenDecimals });
             }
-            const sanitizedValue = removeNumberGrouping(value);
+            const sanitizedValue = normalizeTokenAmount(value, tokenDecimals);
+            if (sanitizedValue === undefined) return t('form.tokenAmount.validation.invalidAmount');
             if (token.tokenType === 'ccd') {
                 return validateTransferAmount(sanitizedValue, balance, tokenDecimals, fee.microCcdAmount);
             }
@@ -557,6 +558,7 @@ export default function TokenAmountView(props: TokenAmountViewProps) {
                         className="heading_medium token-amount_amount_field"
                         register={(props.form as UseFormReturn<AmountForm>).register}
                         name="amount"
+                        placeholder={props.receiver ? formatAmount(0n) : undefined}
                         onBlur={handleAmountBlur}
                         rules={{
                             required: t('utils.amount.required'),
