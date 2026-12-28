@@ -58,6 +58,7 @@ it('serializes Web3 ID alternatives together and reconstructs the normal SDK pre
     const [type, payload] = send.mock.calls[0];
     expect(type).toBe(MessageType.Web3IdProof);
     expect(payload).toMatchObject({ version: 0, challenge });
+    expect(payload).not.toHaveProperty('accountAddress');
     expect(parse(payload.anyOf)).toEqual(groups);
     expect(result.alternativeIndex).toBe(1);
     expect(result.proof).toBeInstanceOf(VerifiablePresentation);
@@ -72,4 +73,28 @@ it('treats rejection as final for both APIs without retrying another option', as
     send.mockClear();
     await expect(walletApi.requestVerifiablePresentationAnyOf(challenge, groups)).rejects.toThrow('Rejected');
     expect(send).toHaveBeenCalledTimes(1);
+});
+
+it.each([account, AccountAddress.toBase58(account)])(
+    'forwards an explicit payer in Base58 without changing the request (%#)',
+    async (payer) => {
+        const send = jest
+            .spyOn(InjectedMessageHandler.prototype, 'sendMessage')
+            .mockResolvedValue({ success: false, message: 'Rejected' });
+        const alternatives = [[groups[0][0]], [groups[0][0], groups[1][0]]];
+        await expect(walletApi.requestVerifiablePresentationAnyOf(challenge, alternatives, payer)).rejects.toThrow(
+            'Rejected'
+        );
+        expect(send).toHaveBeenCalledTimes(1);
+        const [type, payload] = send.mock.calls[0];
+        expect(type).toBe(MessageType.Web3IdProof);
+        expect(payload).toMatchObject({ version: 0, challenge, accountAddress: AccountAddress.toBase58(account) });
+        expect(parse(payload.anyOf)).toEqual(alternatives);
+    }
+);
+
+it('does not silently drop an invalid address or send an unbound request', async () => {
+    const send = jest.spyOn(InjectedMessageHandler.prototype, 'sendMessage');
+    await expect(walletApi.requestVerifiablePresentationAnyOf(challenge, groups, '')).rejects.toThrow();
+    expect(send).not.toHaveBeenCalled();
 });

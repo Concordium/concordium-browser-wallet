@@ -361,10 +361,21 @@ class WalletApi extends EventEmitter implements IWalletApi {
         return VerifiablePresentation.fromString(res.result);
     }
 
-    public async requestVerifiablePresentationAnyOf(challenge: HexString, alternatives: CredentialStatements[]) {
+    public async requestVerifiablePresentationAnyOf(
+        challenge: HexString,
+        alternatives: CredentialStatements[],
+        accountAddress?: AccountAddressSource
+    ) {
         const res = await this.messageHandler.sendMessage<MessageStatusWrapper<ProofAlternative<string>>>(
             MessageType.Web3IdProof,
-            { anyOf: stringify(alternatives), challenge, version: 0 }
+            {
+                anyOf: stringify(alternatives),
+                challenge,
+                version: 0,
+                ...(accountAddress === undefined
+                    ? {}
+                    : { accountAddress: AccountAddress.toBase58(sanitizeAccountAddress(accountAddress)) }),
+            }
         );
         if (!res.success) {
             throw new Error(res.message);

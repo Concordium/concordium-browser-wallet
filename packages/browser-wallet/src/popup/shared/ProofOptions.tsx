@@ -30,17 +30,34 @@ export function approvedProof<T>(proof: T, choice?: Choice): T | ProofAlternativ
     return { alternativeIndex: choice.index, proof };
 }
 
-export function ProofOptions({ choice, disabled }: { choice?: Choice; disabled: boolean }) {
+export function ProofOptions({
+    choice,
+    disabled,
+    accountAddress,
+}: {
+    choice?: Choice;
+    disabled: boolean;
+    accountAddress?: string;
+}) {
     const { t } = useTranslation('shared', { keyPrefix: 'proofOptions' });
     if (!choice) {
         return null;
     }
+    const account = accountAddress !== undefined && (
+        <p style={{ overflowWrap: 'anywhere' }}>{t('account', { accountAddress })}</p>
+    );
     if (!choice.available.length) {
-        return <p role="status">{t('none')}</p>;
+        return (
+            <div role="status">
+                {account}
+                <p>{t(accountAddress === undefined ? 'none' : 'noneForAccount')}</p>
+            </div>
+        );
     }
     const option = (index: number) => t('option', { number: index + 1 });
     return (
         <div className="m-t-10">
+            {account}
             {choice.available.length === 1 ? (
                 <strong>{option(choice.index)}</strong>
             ) : (

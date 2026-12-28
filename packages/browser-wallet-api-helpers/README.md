@@ -250,7 +250,7 @@ const verifiablePresentation = await provider.requestVerifiablePresentation(chal
 ### Request one of several proofs
 
 Use `requestIdProofAnyOf(accountAddress, alternatives, challenge)` for an account-bound ID proof or
-`requestVerifiablePresentationAnyOf(challenge, alternatives)` for a presentation using account credentials,
+`requestVerifiablePresentationAnyOf(challenge, alternatives, accountAddress?)` for a presentation using account credentials,
 Web3 ID credentials, or both. Feature-detect the methods on older wallets. Existing requests still require
 all their statements. Anchored V1 requests and consent messages remain bound to their exact original request.
 
@@ -282,10 +282,24 @@ const certification: VerifiableCredentialStatement = {
 };
 const options: CredentialStatements[] = [[accountStatement, membership], [accountStatement, certification]];
 if (provider.requestVerifiablePresentationAnyOf) {
-    const { alternativeIndex, proof } = await provider.requestVerifiablePresentationAnyOf(challenge, options);
+    // Pass the account already connected to this site and selected for payment.
+    const { alternativeIndex, proof } = await provider.requestVerifiablePresentationAnyOf(
+        challenge, options, accountAddress
+    );
     await submitPresentation(alternativeIndex, proof);
 }
 ```
+
+The optional third argument accepts a Base58 address or an SDK account address. When provided, every
+alternative must contain at least one account credential statement. The wallet checks the site's permission
+for that address and restricts **all** account statements to that confirmed account. A Web3 ID statement can
+add a condition, but cannot replace the account statement or establish the holder's link to a payment.
+If the account cannot satisfy any option, the prompt says so and never switches to another account.
+Omit the argument for Web3 ID-only policies or when the user can choose any eligible account.
+
+For payments, record the expected payer with the server challenge. Check that the verified account credentials
+belong to that payer on the expected network. The wallet's selection alone cannot enforce this on the server.
+Use the older wallet flow only when the method is unavailable. Do not retry without the payer on an error.
 
 These are independent examples. Make one request using the API appropriate for your service.
 The wallet checks all options locally, initially shows the first satisfiable one and lets the user review

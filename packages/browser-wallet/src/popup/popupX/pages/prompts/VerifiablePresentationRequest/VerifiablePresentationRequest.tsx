@@ -31,7 +31,6 @@ import {
 import { useConfirmedIdentities } from '@popup/shared/utils/identity-helpers';
 import { parse } from '@shared/utils/payload-helpers';
 import {
-    CreationStatus,
     ConfirmedIdentity,
     VerifiableCredential,
     VerifiableCredentialStatus,
@@ -39,7 +38,11 @@ import {
 } from '@shared/storage/types';
 import type { ProofAlternative } from '@concordium/browser-wallet-api-helpers';
 import { approvedProof, ProofOptions } from '@popup/shared/ProofOptions';
-import { usePresentationSelection, usePresentationStatuses } from '@popup/shared/utils/usePresentationSelection';
+import {
+    usePresentationAccounts,
+    usePresentationSelection,
+    usePresentationStatuses,
+} from '@popup/shared/utils/usePresentationSelection';
 import { proveWeb3Request } from '@shared/utils/proof-helpers';
 import { classifyVerificationRequest, PresentationRequestKind } from '@shared/utils/consent-context';
 import Page from '@popup/popupX/shared/Page';
@@ -77,6 +80,7 @@ interface Location {
             challenge: string;
             statements: string;
             anyOf?: string;
+            accountAddress?: string;
             url: string;
             verificationRequestV1: string;
             version: number;
@@ -199,6 +203,7 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
     const {
         statements: rawStatements,
         anyOf,
+        accountAddress,
         challenge,
         url,
         verificationRequestV1: rawVerificationRequestV1,
@@ -246,11 +251,11 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
         verifiableCredentials.loading ? undefined : verifiableCredentials.value
     );
 
+    const accounts = usePresentationAccounts(credentials, anyOf !== undefined, accountAddress);
     const candidates = useMemo(() => {
         if (identities.loading || verifiableCredentials.loading || !statuses) {
             return undefined;
         }
-        const accounts = anyOf ? credentials.filter((cred) => cred.status === CreationStatus.Confirmed) : credentials;
         return groups.map((group) =>
             group.map((statement) => {
                 if (statement.source?.includes('identityCredential')) {
@@ -267,10 +272,9 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
         );
     }, [
         groups,
-        anyOf,
+        accounts,
         identities.loading,
         identities.value,
-        credentials,
         verifiableCredentials.loading,
         verifiableCredentials.value,
         statuses,
@@ -317,7 +321,7 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
                     requestStatement,
                     wallet,
                     identities.value,
-                    credentials
+                    accounts
                 ),
             };
         };
@@ -454,7 +458,7 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
             <Page>
                 <Page.Top heading={title} />
                 <Text.Main>{dappName}</Text.Main>
-                <ProofOptions choice={choice} disabled />
+                <ProofOptions choice={choice} accountAddress={accountAddress} disabled />
                 <Page.Footer>
                     <Button.Main variant="secondary" onClick={() => withClose(onReject)()} label={t('reject')} />
                 </Page.Footer>
@@ -501,7 +505,9 @@ export default function VerifiablePresentationRequest({ onReject, onSubmit }: Pr
                         withProofs={requestKind.kind === 'consentWithProofs'}
                     />
                 )}
-                {currentStatementIndex === 0 && <ProofOptions choice={choice} disabled={creatingProof} />}
+                {currentStatementIndex === 0 && (
+                    <ProofOptions choice={choice} accountAddress={accountAddress} disabled={creatingProof} />
+                )}
                 <DisplayCredentialStatement
                     dappName={dappName}
                     validCredentials={validCredentialsOrIdentities[currentStatementIndex]}

@@ -1,4 +1,5 @@
 import {
+    AccountAddress,
     AtomicStatementV2,
     CredentialStatements,
     IdStatement,
@@ -58,9 +59,19 @@ function isIndex(value: bigint) {
 }
 
 /** V0 alternatives have explicit issuer constraints and cannot select a V1 commitment handler. */
-export function checkPresentationAlternatives(alternatives: CredentialStatements[]) {
+export function checkPresentationAlternatives(alternatives: CredentialStatements[], accountAddress?: unknown) {
     checkAlternatives(alternatives);
+    if (accountAddress !== undefined) {
+        if (typeof accountAddress !== 'string') {
+            throw new Error('Invalid account address');
+        }
+        AccountAddress.fromBase58(accountAddress);
+    }
     for (const option of alternatives) {
+        // A standalone Web3 ID credential cannot establish which account is paying.
+        if (accountAddress !== undefined && !option.some(isAccountCredentialStatement)) {
+            throw new Error('Each account-bound alternative must include an account credential statement');
+        }
         for (const claim of option) {
             if ('source' in claim || !Array.isArray(claim.idQualifier.issuers) || !claim.idQualifier.issuers.length) {
                 throw new Error('Expected a credential qualifier with at least one issuer');

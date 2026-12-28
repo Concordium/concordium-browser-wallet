@@ -1,4 +1,5 @@
 import {
+    AccountAddress,
     AccountCredentialStatement,
     ContractAddress,
     IdStatement,
@@ -176,5 +177,30 @@ describe('matching complete policies', () => {
         vc.credentialSubject.attributes.division = 'open';
         vc.issuer = 'did:ccd:mainnet:sci:42:1/issuer';
         expect(match(VerifiableCredentialStatus.Active)).toEqual([]);
+    });
+});
+
+describe('account-bound presentation policies', () => {
+    const accountAddress = AccountAddress.toBase58(AccountAddress.fromBuffer(new ArrayBuffer(32)));
+    it('accepts account and mixed Web3 ID options for one account', async () => {
+        await expect(web({ accountAddress, anyOf: stringify(alternative) })).resolves.toEqual({ run: true });
+    });
+    it('does not permit falling back to an option with no account claim', async () => {
+        const anyOf = stringify([...alternative, [member]]);
+        await expect(web({ accountAddress, anyOf })).resolves.toMatchObject({ run: false });
+        await expect(web({ anyOf })).resolves.toEqual({ run: true });
+    });
+    it.each([null, 14, '', 'invalid'])(
+        'rejects malformed account addresses in extension messages (%#)',
+        async (invalid) => {
+            await expect(web({ accountAddress: invalid, anyOf: stringify(alternative) })).resolves.toMatchObject({
+                run: false,
+            });
+        }
+    );
+    it('cannot silently ignore an address on the single-request route', async () => {
+        await expect(web({ accountAddress, statements: stringify(alternative[0]) })).resolves.toMatchObject({
+            run: false,
+        });
     });
 });

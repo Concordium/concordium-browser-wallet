@@ -377,6 +377,9 @@ const validateWeb3IdCredentialStatements = (
 };
 
 export const runIfValidWeb3IdProof: RunCondition<MessageStatusWrapper<undefined>> = async (msg) => {
+    if (msg.payload.accountAddress !== undefined && msg.payload.anyOf === undefined) {
+        return rejectRequest('An account address requires a proof alternatives request');
+    }
     if (msg.payload.anyOf !== undefined) {
         const { version, anyOf, challenge, statements, verificationRequestV1 } = msg.payload;
         // A V1 anchor covers one exact request. Never reinterpret it as a choice of statements.
@@ -391,7 +394,7 @@ export const runIfValidWeb3IdProof: RunCondition<MessageStatusWrapper<undefined>
         }
         try {
             const alternatives: CredentialStatements[] = parse(anyOf);
-            checkPresentationAlternatives(alternatives);
+            checkPresentationAlternatives(alternatives, msg.payload.accountAddress);
             for (const option of alternatives) {
                 const result = validateWeb3IdCredentialStatements(challenge, option);
                 if (!result.run) {

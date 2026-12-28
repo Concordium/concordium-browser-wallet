@@ -1,10 +1,19 @@
 import React from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { ConcordiumGRPCClient } from '@concordium/web-sdk';
-import { VerifiableCredential, VerifiableCredentialStatus } from '@shared/storage/types';
+import {
+    CreationStatus,
+    VerifiableCredential,
+    VerifiableCredentialStatus,
+    WalletCredential,
+} from '@shared/storage/types';
 import { getVerifiableCredentialStatus } from '@shared/utils/verifiable-credential-helpers';
 import { approvedProof, ProofOptions } from '@popup/shared/ProofOptions';
-import { usePresentationSelection, usePresentationStatuses } from '@popup/shared/utils/usePresentationSelection';
+import {
+    usePresentationAccounts,
+    usePresentationSelection,
+    usePresentationStatuses,
+} from '@popup/shared/utils/usePresentationSelection';
 
 jest.mock('@shared/utils/verifiable-credential-helpers', () => ({ getVerifiableCredentialStatus: jest.fn() }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -102,4 +111,50 @@ it('ignores a late active status from the previous network', async () => {
     await act(async () => root.render(<Status client={currentClient} />));
     await act(async () => finish(VerifiableCredentialStatus.Active));
     expect(statuses).toEqual({ credential: VerifiableCredentialStatus.Pending });
+});
+
+describe('account selection in the presentation prompt', () => {
+    const other = { address: 'other', status: CreationStatus.Confirmed } as WalletCredential;
+    const payer = { address: 'payer', status: CreationStatus.Confirmed } as WalletCredential;
+    const pending: WalletCredential = { ...payer, status: CreationStatus.Pending, deploymentHash: 'pending' };
+    function Prompt({ accountAddress, credentials }: { accountAddress?: string; credentials: WalletCredential[] }) {
+        const accounts = usePresentationAccounts(credentials, true, accountAddress);
+        const addresses = accounts.map((c) => c.address);
+        // Only the other account has residence. Both have nationality and issuer.
+        review = usePresentationSelection(
+            groups,
+            [[addresses.filter((a) => a === 'other')], [addresses, ['member']], [addresses]],
+            true,
+            (id) => id
+        );
+        return <ProofOptions choice={review.choice} accountAddress={accountAddress} disabled={false} />;
+    }
+    it('starts on the payer even when a different account matches an earlier option, including after a switch', () => {
+        act(() => root.render(<Prompt credentials={[other, payer]} accountAddress="payer" />));
+        expect(review.choice?.available).toEqual([1, 2]);
+        expect(review.ids).toEqual(['payer', 'member']);
+        expect(review.validCredentials).toEqual([['payer'], ['member']]);
+        expect(container.textContent).toContain('account');
+        act(() => review.setChosenId('other'));
+        expect(review.ids).toEqual(['payer', 'member']);
+        act(() => review.choice?.select(2));
+        expect(review.ids).toEqual(['payer']);
+        expect(approvedProof('ok', review.choice)).toEqual({ alternativeIndex: 2, proof: 'ok' });
+    });
+    it('blocks approval if the payer disappears or is pending, even when another account qualifies', () => {
+        act(() => root.render(<Prompt credentials={[payer, other]} accountAddress="payer" />));
+        act(() => root.render(<Prompt credentials={[pending, other]} accountAddress="payer" />));
+        expect(review.canProve).toBe(false);
+        expect(container.textContent).toContain('noneForAccount');
+        expect(container.querySelector('select')).toBeNull();
+        expect(() => approvedProof('proof', review.choice)).toThrow();
+    });
+    it('retains the existing choice of confirmed accounts when no payer is requested', () => {
+        act(() => root.render(<Prompt credentials={[other, payer, pending]} />));
+        expect(review.ids).toEqual(['other']);
+        act(() => review.choice?.select(1));
+        expect(review.validCredentials).toEqual([['other', 'payer'], ['member']]);
+        act(() => review.setChosenId('payer'));
+        expect(review.ids).toEqual(['payer', 'member']);
+    });
 });

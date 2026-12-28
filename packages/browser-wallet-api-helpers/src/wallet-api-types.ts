@@ -449,10 +449,14 @@ interface MainWalletApi {
      * Request one complete set of account and/or Web3 ID credential statements in one prompt.
      * Each alternative is a conjunction. Only predicates are allowed, never raw attribute reveals.
      * A rejection ends the whole request. Feature-detect on older wallets.
+     * @param accountAddress Optional account connected to the requesting site. When provided, each
+     * alternative must include an account statement and all such statements must use this account.
+     * The verifier must independently check the account associated with the verified credential.
      */
     requestVerifiablePresentationAnyOf?(
         challenge: string,
-        alternatives: CredentialStatements[]
+        alternatives: CredentialStatements[],
+        accountAddress?: AccountAddressSource
     ): Promise<ProofAlternative<VerifiablePresentation>>;
 
     /**

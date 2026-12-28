@@ -16,6 +16,9 @@ const t: typeof en = {
         rejected: 'Afvist af',
     },
     proofOptions: {
+        account: 'Webstedet kræver et bevis fra kontoen {{accountAddress}}.',
+        noneForAccount:
+            'Ingen af de ønskede beviser kan dannes med denne konto og dine tilgængelige legitimationsoplysninger.',
         choose: 'Vælg et bevis',
         option: 'Mulighed {{number}}',
         notice: 'Webstedet accepterer flere muligheder og kan se, hvilken du godkender. Hvis du afviser, annulleres hele anmodningen.',

@@ -31,19 +31,18 @@ import {
 } from '@popup/store/verifiable-credential';
 import { useConfirmedIdentities } from '@popup/shared/utils/identity-helpers';
 import { parse } from '@shared/utils/payload-helpers';
-import {
-    CreationStatus,
-    VerifiableCredential,
-    VerifiableCredentialStatus,
-    WalletCredential,
-} from '@shared/storage/types';
+import { VerifiableCredential, VerifiableCredentialStatus, WalletCredential } from '@shared/storage/types';
 import { noOp } from 'wallet-common-helpers';
 import CloseIcon from '@assets/svg/cross.svg';
 import BackIcon from '@assets/svg/arrow_backward.svg';
 import ContinueIcon from '@assets/svg/arrow_forward.svg';
 import type { ProofAlternative } from '@concordium/browser-wallet-api-helpers';
 import { approvedProof, ProofOptions } from '@popup/shared/ProofOptions';
-import { usePresentationSelection, usePresentationStatuses } from '@popup/shared/utils/usePresentationSelection';
+import {
+    usePresentationAccounts,
+    usePresentationSelection,
+    usePresentationStatuses,
+} from '@popup/shared/utils/usePresentationSelection';
 import { proveWeb3Request } from '@shared/utils/proof-helpers';
 import {
     createWeb3IdDIDFromCredential,
@@ -67,6 +66,7 @@ interface Location {
             challenge: string;
             statements: string;
             anyOf?: string;
+            accountAddress?: string;
             url: string;
         };
     };
@@ -163,7 +163,7 @@ function DisplayNotProvable({
 
 export default function Web3ProofRequest({ onReject, onSubmit }: Props) {
     const { state } = useLocation() as Location;
-    const { statements: rawStatements, anyOf, challenge, url } = state.payload;
+    const { statements: rawStatements, anyOf, accountAddress, challenge, url } = state.payload;
     const { onClose, withClose } = useContext(fullscreenPromptContext);
     const { t } = useTranslation('web3IdProofRequest');
     const network = useAtomValue(networkConfigurationAtom);
@@ -189,11 +189,11 @@ export default function Web3ProofRequest({ onReject, onSubmit }: Props) {
         verifiableCredentials.loading ? undefined : verifiableCredentials.value
     );
 
+    const accounts = usePresentationAccounts(credentials, anyOf !== undefined, accountAddress);
     const candidates = useMemo(() => {
         if (identities.loading || verifiableCredentials.loading || !statuses) {
             return undefined;
         }
-        const accounts = anyOf ? credentials.filter((cred) => cred.status === CreationStatus.Confirmed) : credentials;
         return groups.map((group) =>
             group.map((statement) => {
                 if (isAccountCredentialStatement(statement)) {
@@ -207,10 +207,9 @@ export default function Web3ProofRequest({ onReject, onSubmit }: Props) {
         );
     }, [
         groups,
-        anyOf,
+        accounts,
         identities.loading,
         identities.value,
-        credentials,
         verifiableCredentials.loading,
         verifiableCredentials.value,
         statuses,
@@ -256,7 +255,7 @@ export default function Web3ProofRequest({ onReject, onSubmit }: Props) {
                 const requestStatement = { statement: statement.statement, id: ids[index] };
                 parsedStatements.push(requestStatement);
                 commitmentInputs.push(
-                    getAccountCredentialCommitmentInput(requestStatement, wallet, identities.value, credentials)
+                    getAccountCredentialCommitmentInput(requestStatement, wallet, identities.value, accounts)
                 );
             } else {
                 const cred = verifiableCredentials.value.find((c) => c.id === ids[index]);
@@ -295,7 +294,7 @@ export default function Web3ProofRequest({ onReject, onSubmit }: Props) {
         return (
             <ExternalRequestLayout>
                 <p>{dappName}</p>
-                <ProofOptions choice={choice} disabled />
+                <ProofOptions choice={choice} accountAddress={accountAddress} disabled />
                 <Button onClick={withClose(onReject)}>{t('reject')}</Button>
             </ExternalRequestLayout>
         );
@@ -315,7 +314,9 @@ export default function Web3ProofRequest({ onReject, onSubmit }: Props) {
 
     return (
         <ExternalRequestLayout className="web3-id-proof-request__statement-container">
-            {currentStatementIndex === 0 && <ProofOptions choice={choice} disabled={creatingProof} />}
+            {currentStatementIndex === 0 && (
+                <ProofOptions choice={choice} accountAddress={accountAddress} disabled={creatingProof} />
+            )}
             <DisplayCredentialStatement
                 className="m-t-10:not-first"
                 dappName={dappName}

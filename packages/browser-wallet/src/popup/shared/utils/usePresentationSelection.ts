@@ -1,8 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ConcordiumGRPCClient } from '@concordium/web-sdk';
-import { VerifiableCredential, VerifiableCredentialStatus } from '@shared/storage/types';
+import {
+    CreationStatus,
+    VerifiableCredential,
+    VerifiableCredentialStatus,
+    WalletCredential,
+} from '@shared/storage/types';
 import { getVerifiableCredentialStatus } from '@shared/utils/verifiable-credential-helpers';
 import { useProofChoice } from '../ProofOptions';
+
+// Use the same account set for matching, the selector and the final commitment lookup.
+export function usePresentationAccounts(credentials: WalletCredential[], isAnyOf: boolean, accountAddress?: string) {
+    return useMemo(() => {
+        if (!isAnyOf) {
+            return credentials;
+        }
+        return credentials.filter(
+            (cred) =>
+                cred.status === CreationStatus.Confirmed &&
+                (accountAddress === undefined || cred.address === accountAddress)
+        );
+    }, [credentials, isAnyOf, accountAddress]);
+}
 
 /** Never match a new request against a late status lookup for a different network or set of credentials. */
 export function usePresentationStatuses(client: ConcordiumGRPCClient, credentials?: VerifiableCredential[]) {
