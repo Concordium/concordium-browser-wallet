@@ -6,6 +6,10 @@
 
 -   Show consent messages in V1 proof requests, and reject invalid V1 requests back to the dApp
 
+### Fixed
+
+-   Keep the selected token ID when opening details, raw metadata, Send or Hide for a multi-token CIS-2 contract.
+
 ## 2.12.2
 
 ### Updated

@@ -39,6 +39,7 @@ import { credentialsAtom, credentialsAtomWithLoading, selectedAccountAtom } from
 import { hasBeenSavedSeedAtom } from '@popup/store/settings';
 import { SuspendedStatus, useSuspendedStatus } from '@popup/popupX/shared/utils/pool-status-helpers';
 import Modal from '@popup/popupX/shared/Modal';
+import { tokenQuery } from '../TokenDetails/selection';
 
 /** Hook loading every fungible token added to the account. */
 function useAccountFungibleTokens(account: WalletCredential) {
@@ -301,8 +302,11 @@ function MainPageConfirmedAccount({ credential }: MainPageConfirmedAccountProps)
     const navToBuy = () => nav(absoluteRoutes.home.onramp.path);
     const navToTransactionLog = () =>
         nav(relativeRoutes.home.transactionLog.path.replace(':account', credential.address));
-    const navToTokenDetails = (contractIndex: string) =>
-        nav(absoluteRoutes.home.token.details.path.replace(':contractIndex', contractIndex));
+    const navToTokenDetails = (contractIndex: string, id: string) =>
+        nav({
+            pathname: absoluteRoutes.home.token.details.path.replace(':contractIndex', contractIndex),
+            search: tokenQuery(id),
+        });
     const navToPltDetails = (pltSymbol: string) =>
         nav(absoluteRoutes.home.token.plt.path.replace(':pltSymbol', pltSymbol));
 
@@ -354,7 +358,7 @@ function MainPageConfirmedAccount({ credential }: MainPageConfirmedAccountProps)
                             onClick={() =>
                                 token.contractIndex === PLT
                                     ? navToPltDetails(token.id)
-                                    : navToTokenDetails(token.contractIndex)
+                                    : navToTokenDetails(token.contractIndex, token.id)
                             }
                             key={`${token.contractIndex}.${token.id}`}
                             thumbnail={token.metadata.thumbnail?.url || ''}
