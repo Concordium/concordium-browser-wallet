@@ -41,8 +41,11 @@ const t = {
     withFee: 'with fee {{value}}',
     from: 'from {{value}}',
     list: {
+        loading: 'Loading activity…',
+        retry: 'Retry',
         noTransactions: 'This account has no transactions yet.',
         error: 'Unable to retrieve transaction history',
+        requestError: 'Could not complete the Testnet CCD request. Please try again.',
         requestCcd: 'Request CCD',
     },
     details: {

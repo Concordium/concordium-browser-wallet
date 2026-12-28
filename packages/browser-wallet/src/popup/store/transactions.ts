@@ -128,7 +128,7 @@ const pendingTransactionsAtom = (() => {
 const isForAccount = (address: string) => (transaction: BrowserWalletAccountTransaction) =>
     [transaction.fromAddress, transaction.toAddress].includes(address);
 
-const pendingTransactionsFamily = atomFamily<
+export const pendingTransactionsFamily = atomFamily<
     string,
     WritableAtom<BrowserWalletAccountTransaction[], BrowserWalletAccountTransaction[], Promise<void>>
 >((address) =>
