@@ -3,11 +3,10 @@ import { atom, WritableAtom } from 'jotai';
 import { atomFamily } from 'jotai/utils';
 import { stringify, parse } from 'wallet-common-helpers';
 import { ChromeStorageKey } from '@shared/storage/types';
-import { loop } from '@shared/utils/function-helpers';
-import { getTransactionStatus } from '@popup/shared/utils/wallet-proxy';
 import { ACCOUNT_INFO_RETRIEVAL_INTERVAL_MS } from '@popup/shared/account-info-listener';
-import { sessionPendingTransactions, useIndexedStorage } from '@shared/storage/access';
+import { sessionPendingTransactions } from '@shared/storage/access';
 import { accountInfoFamily } from '@popup/shared/AccountInfoListenerContext/AccountInfoListenerContext';
+import { monitorTransaction } from './monitorTransaction';
 import { accountsAtom, selectedAccountAtom } from './account';
 import { atomWithChromeStorage } from './utils';
 import { networkConfigurationAtom } from './settings';
@@ -15,111 +14,67 @@ import { networkConfigurationAtom } from './settings';
 const TRANSACTION_CHECK_INTERVAL = ACCOUNT_INFO_RETRIEVAL_INTERVAL_MS;
 const TRANSACTION_MONITOR_START_DELAY = 3000;
 
-const monitoredMap: Record<string, string[]> = {};
-const monitorTransactionStatus = (genesisHash: string) => {
-    monitoredMap[genesisHash] = monitoredMap[genesisHash] ?? [];
-
-    /**
-     * Resolves with {status: TransactionStatus; cost: bigint} if monitoring has started with this function invocation and false if transaction is already being monitored.
-     */
-    type R = false | { status: TransactionStatus; cost: bigint };
-    return async (transactionHash: string): Promise<R> => {
-        if (monitoredMap[genesisHash].some((th) => th === transactionHash)) {
-            return false;
-        }
-
-        monitoredMap[genesisHash].push(transactionHash);
-
-        let status: TransactionStatus | undefined;
-        let cost: bigint | undefined;
-
-        await loop(TRANSACTION_CHECK_INTERVAL, async () => {
-            const response = await getTransactionStatus(transactionHash);
-            const done =
-                response !== undefined &&
-                [TransactionStatus.Finalized, TransactionStatus.Failed].includes(response.status);
-
-            if (done && response !== undefined) {
-                monitoredMap[genesisHash] = monitoredMap[genesisHash].filter((th) => th !== transactionHash);
-                status = response.status;
-                cost = BigInt(response.cost);
-            }
-
-            return !done;
-        });
-
-        if (cost === undefined || status === undefined) {
-            throw new Error('Unreachable'); // Unreachable block, validates variable types.
-        }
-
-        return { status, cost };
-    };
-};
+// All networks share one session key. Serialize additions and completions across wallet windows
+// and always merge with the latest list, including when two pending hashes finish together.
+async function updatePending(
+    genesisHash: string,
+    change: (current: BrowserWalletAccountTransaction[]) => BrowserWalletAccountTransaction[]
+) {
+    return navigator.locks.request('concordium_pending_transactions', async () => {
+        const stored = await sessionPendingTransactions.get(genesisHash);
+        const current: BrowserWalletAccountTransaction[] = (stored ?? []).map(parse);
+        const next = change(current);
+        await sessionPendingTransactions.set(genesisHash, next.map(stringify));
+        return next;
+    });
+}
 
 const pendingTransactionsAtom = (() => {
     const baseAtom = atomWithChromeStorage<string[]>(ChromeStorageKey.PendingTransactions, []);
-    const parsedAtom = atom<BrowserWalletAccountTransaction[], BrowserWalletAccountTransaction[], Promise<void>>(
-        (get) => {
-            const pending: BrowserWalletAccountTransaction[] = get(baseAtom).map(parse);
-            return pending;
-        },
-        (_, set, update) => set(baseAtom, update.map(stringify))
-    );
-
     const derived = atom<BrowserWalletAccountTransaction[], BrowserWalletAccountTransaction[], Promise<void>>(
-        (get) => get(parsedAtom),
+        (get) => get(baseAtom).map(parse),
         async (get, set, transactions) => {
-            const parsed = get(parsedAtom);
-            const pending = [...parsed, ...transactions];
-
-            if (transactions.length > 0) {
-                await set(parsedAtom, pending);
-            }
-
             const network = get(networkConfigurationAtom);
-            const monitor = monitorTransactionStatus(network.genesisHash);
+            const pending =
+                transactions.length > 0
+                    ? await updatePending(network.genesisHash, (current) => [...current, ...transactions])
+                    : (
+                          (await sessionPendingTransactions.get(network.genesisHash)) ?? []
+                      ).map<BrowserWalletAccountTransaction>(parse);
+
+            const check = async ({ transactionHash, toAddress, fromAddress }: BrowserWalletAccountTransaction) => {
+                const result = await monitorTransaction(network, transactionHash, TRANSACTION_CHECK_INTERVAL);
+                if (!result) return;
+                await updatePending(network.genesisHash, (current) =>
+                    current.map((tx) => (tx.transactionHash === transactionHash ? { ...tx, ...result } : tx))
+                );
+                if (network.genesisHash !== get(networkConfigurationAtom).genesisHash) return;
+                const accounts = get(accountsAtom);
+                const refresh = (address?: string) => {
+                    if (address && accounts.includes(address)) set(accountInfoFamily(address));
+                };
+                refresh(fromAddress);
+                if (result.status === TransactionStatus.Finalized) refresh(toAddress);
+            };
 
             pending
-                .filter((p) => p.status === TransactionStatus.Pending)
-                .forEach(async ({ transactionHash, toAddress, fromAddress }) => {
-                    const result = await monitor(transactionHash);
-                    const currentNetwork = get(networkConfigurationAtom);
-
-                    if (!result) {
-                        return;
-                    }
-
-                    const networkChanged = network.genesisHash !== currentNetwork.genesisHash;
-
-                    const mapIfMatch = (p: BrowserWalletAccountTransaction) =>
-                        p.transactionHash !== transactionHash ? p : { ...p, ...result };
-
-                    if (!networkChanged) {
-                        const next = get(parsedAtom).map(mapIfMatch);
-                        await set(parsedAtom, next);
-
-                        const addresses = get(accountsAtom);
-
-                        const refreshAccountInfo = (address: string | undefined) =>
-                            address !== undefined && addresses.includes(address) && set(accountInfoFamily(address)); // Refresh account info for the selected account.
-
-                        refreshAccountInfo(fromAddress);
-                        if (result.status === TransactionStatus.Finalized) {
-                            refreshAccountInfo(toAddress);
-                        }
-                    } else {
-                        const spt = useIndexedStorage(sessionPendingTransactions, async () => network.genesisHash);
-                        const next = (await spt.get())?.map(parse).map(mapIfMatch);
-
-                        await spt.set(next?.map(stringify) ?? []);
-                    }
+                .filter((tx) => tx.status === TransactionStatus.Pending)
+                .forEach((tx) => {
+                    // An unavailable session store must not turn an accepted submission into a rejection.
+                    check(tx).catch(() => undefined);
                 });
         }
     );
 
     derived.onMount = (startMonitoring) => {
-        // setAtom callback starts monitoring a list of transactions + pending transactions currently in store.
-        setTimeout(() => startMonitoring([]), TRANSACTION_MONITOR_START_DELAY); // Give the base atom a little time to load stored value into memory.
+        const resume = () => startMonitoring([]).catch(() => undefined);
+        const initial = setTimeout(resume, TRANSACTION_MONITOR_START_DELAY);
+        // Revisit pending entries after prolonged outages, without duplicating active requests.
+        const retry = setInterval(resume, 4 * TRANSACTION_CHECK_INTERVAL);
+        return () => {
+            clearTimeout(initial);
+            clearInterval(retry);
+        };
     };
 
     return derived;

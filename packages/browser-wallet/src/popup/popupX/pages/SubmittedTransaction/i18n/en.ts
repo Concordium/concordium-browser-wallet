@@ -30,6 +30,8 @@ const t = {
     failure: {
         label: 'The transaction failed',
     },
+    unknown: 'The transaction status is unknown. Check again or review Activity before sending another transaction.',
+    checkAgain: 'Check status again',
     detailsButton: 'Transaction details',
     continue: 'Return to account',
 };
