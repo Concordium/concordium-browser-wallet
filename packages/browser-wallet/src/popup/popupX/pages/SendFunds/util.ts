@@ -5,8 +5,8 @@ import { TokenPickerVariant } from '@popup/popupX/shared/Form/TokenAmount/View';
 import { useTokenInfo } from '@popup/popupX/shared/Form/TokenAmount/util';
 import { CCD_METADATA } from '@shared/constants/token-metadata';
 import { TokenMetadata } from '@shared/storage/types';
-import { useSelectedAccountInfo } from '@popup/shared/AccountInfoListenerContext/AccountInfoListenerContext';
-import { ensureDefined } from '@shared/utils/basic-helpers';
+import { useAtomValue } from 'jotai';
+import { accountInfoFamily } from '@popup/shared/AccountInfoListenerContext/AccountInfoListenerContext';
 import { cborDecode } from '@popup/popupX/shared/utils/helpers';
 
 /**
@@ -24,14 +24,16 @@ export function useTokenMetadata(
     account: AccountAddress.Type
 ): TokenMetadataModule | undefined {
     const tokens = useTokenInfo(account);
-    const accountInfo = ensureDefined(useSelectedAccountInfo(), 'Assumed account info to be available');
+    // The active account may change in a second wallet window during review.
+    const accountInfo = useAtomValue(accountInfoFamily(account.address));
     if (tokens.loading || token?.tokenType === undefined) return undefined;
 
     if (token.tokenType === 'ccd') return CCD_METADATA;
 
     if (token.tokenType === 'plt') {
-        const state = accountInfo.accountTokens.find(({ id }) => id.toString() === token.tokenSymbol)?.state;
-        const decimals = state?.balance.decimals;
+        const state = accountInfo?.accountTokens.find(({ id }) => id.toString() === token.tokenSymbol)?.state;
+        if (!state) return undefined;
+        const { decimals } = state.balance;
         const moduleState = (state?.moduleState ? cborDecode(state?.moduleState.toString()) : {}) as TokenModuleState;
         return { decimals, moduleState };
     }

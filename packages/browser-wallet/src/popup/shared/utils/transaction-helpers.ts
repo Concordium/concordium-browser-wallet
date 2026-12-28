@@ -376,6 +376,6 @@ export function useTransactionSubmit(sender: AccountAddress.Type, type: AccountT
 
             return hash;
         },
-        [key]
+        [key, grpc, sender, type, addPendingTransaction]
     );
 }

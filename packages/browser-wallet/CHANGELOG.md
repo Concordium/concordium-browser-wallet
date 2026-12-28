@@ -6,6 +6,10 @@
 
 -   Show consent messages in V1 proof requests, and reject invalid V1 requests back to the dApp
 
+### Fixed
+
+-   Keep the sender, confirmation label and protocol-level token state tied to the account that opened Send.
+
 ## 2.12.2
 
 ### Updated
