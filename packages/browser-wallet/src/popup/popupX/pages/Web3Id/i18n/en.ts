@@ -13,6 +13,9 @@ const t = {
     },
     details: {
         title: 'Credential details',
+        unavailable: 'Cannot check this credential right now.',
+        retry: 'Retry',
+        checking: 'Checking credential…',
         confirmRevoke: {
             title: 'Revoke credential',
             description: "You're about to revoke your Web3 ID. This is an irreversible action.",

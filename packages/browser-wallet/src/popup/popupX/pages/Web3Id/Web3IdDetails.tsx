@@ -27,7 +27,7 @@ import {
 import Button from '@popup/popupX/shared/Button';
 import Stop from '@assets/svgX/stop.svg';
 import Info from '@assets/svgX/info.svg';
-import { useCredentialEntry, useCredentialStatus } from '@popup/popupX/shared/utils/verifiable-credentials';
+import { useCredentialEntryQuery, useCredentialStatusQuery } from '@popup/popupX/shared/utils/verifiable-credentials';
 import FullscreenNotice, { FullscreenNoticeProps } from '@popup/popupX/shared/FullscreenNotice';
 import { displayNameOrSplitAddress, useHdWallet, useSelectedCredential } from '@popup/shared/utils/account-helpers';
 import { fetchContractName } from '@shared/utils/token-helpers';
@@ -166,13 +166,17 @@ function Web3IdDetailsParsed({ id, contract }: Props) {
     const credential = verifiableCredentials.value.find((c) => c.id === createCredentialId(id, contract, net));
     const [showInfo, setShowInfo] = useState(false);
     const [showConfirm, setShowConfirm] = useState(false);
-    const credentialEntry = useCredentialEntry(credential);
+    const [attempt, setAttempt] = useState(0);
+    const entry = useCredentialEntryQuery(credential, attempt);
+    const credentialEntry = entry?.value;
     const walletCredential = useSelectedCredential();
-    const status = useCredentialStatus(credential);
+    const check = useCredentialStatusQuery(credential, attempt);
+    const status = check?.value;
 
     if (verifiableCredentials.loading) return null;
-    if (credential === undefined) throw new Error('Expected to find credential');
+    if (credential === undefined) return <Navigate to={absoluteRoutes.settings.web3Id.path} replace />;
 
+    const failed = check?.failed || entry?.failed;
     const canRevoke =
         walletCredential?.status === CreationStatus.Confirmed &&
         credentialEntry?.credentialInfo.holderRevocable &&
@@ -200,7 +204,22 @@ function Web3IdDetailsParsed({ id, contract }: Props) {
                     />
                 </Page.Top>
                 <Page.Main>
-                    <Web3IdCard showInfo={showInfo} credential={credential} />
+                    {failed && (
+                        <>
+                            <p role="alert">{t('unavailable')}</p>
+                            <Button.Main
+                                label={t('retry')}
+                                onClick={() => {
+                                    setShowConfirm(false);
+                                    setAttempt((n) => n + 1);
+                                }}
+                            />
+                        </>
+                    )}
+                    {!failed && status !== undefined && credentialEntry && (
+                        <Web3IdCard showInfo={showInfo} credential={credential} verifiedStatus={status} />
+                    )}
+                    {!failed && (status === undefined || !credentialEntry) && <p role="status">{t('checking')}</p>}
                 </Page.Main>
             </Page>
         </>

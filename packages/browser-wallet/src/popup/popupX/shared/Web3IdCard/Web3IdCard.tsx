@@ -27,7 +27,7 @@ import {
     useCredentialLocalization,
     useCredentialMetadata,
     useCredentialSchema,
-    useCredentialStatus,
+    useCredentialStatusQuery,
 } from '../utils/verifiable-credentials';
 
 /**
@@ -218,6 +218,7 @@ export function Web3IdCardRaw({
 type Props = Pick<ViewProps, 'className'> & {
     credential: VerifiableCredential;
     showInfo?: boolean;
+    verifiedStatus?: VerifiableCredentialStatus;
 };
 
 /**
@@ -227,9 +228,9 @@ type Props = Pick<ViewProps, 'className'> & {
  * @param showInfo - Flag to indicate whether to show additional information.
  * @param viewProps - Additional view properties.
  */
-export default function Web3IdCard({ credential, showInfo = false, ...viewProps }: Props) {
+function CredentialCard({ credential, showInfo = false, verifiedStatus: status, ...viewProps }: Props) {
     const { t } = useTranslation('x', { keyPrefix: 'sharedX.web3IdCard' });
-    const status = useCredentialStatus(credential);
+
     const schema = useCredentialSchema(credential);
     const metadata = useCredentialMetadata(credential);
     const localization = useCredentialLocalization(credential);
@@ -273,4 +274,19 @@ export default function Web3IdCard({ credential, showInfo = false, ...viewProps 
             {...viewProps}
         />
     );
+}
+
+export default function Web3IdCard(props: Props) {
+    const { credential, verifiedStatus } = props;
+    const { t } = useTranslation('x', { keyPrefix: 'sharedX.web3IdCard' });
+    const query = useCredentialStatusQuery(verifiedStatus === undefined ? credential : undefined);
+    if (query?.failed)
+        return (
+            <div role="status">
+                {t('status.unavailable')} ({credential.id.slice(-8)})
+            </div>
+        );
+    const status = verifiedStatus ?? query?.value;
+    if (status === undefined) return <span role="status">{t('status.checking')}</span>;
+    return <CredentialCard key={credential.id} {...props} verifiedStatus={status} />;
 }

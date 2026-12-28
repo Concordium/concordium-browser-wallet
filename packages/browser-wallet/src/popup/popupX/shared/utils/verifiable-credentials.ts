@@ -1,5 +1,5 @@
 import { grpcClientAtom } from '@popup/store/settings';
-import { VerifiableCredential, VerifiableCredentialStatus } from '@shared/storage/types';
+import { VerifiableCredential } from '@shared/storage/types';
 import {
     CredentialQueryResponse,
     IssuerMetadata,
@@ -25,28 +25,19 @@ import { AttributeType, ConcordiumGRPCClient, isTimestampAttribute } from '@conc
 import { useTranslation } from 'react-i18next';
 import { logError, logWarningMessage } from '@shared/utils/log-helpers';
 import { withDateAndTime } from '@shared/utils/time-helpers';
+import useRegistryQuery from './useRegistryQuery';
 
 /**
  * Retrieve the on-chain credential status for a verifiable credential in a CIS-4 credential registry contract.
  * @param credential the verifiable credential to lookup the status for
  * @returns the status for the given credential
  */
-export function useCredentialStatus(credential: VerifiableCredential | undefined) {
-    const [status, setStatus] = useState<VerifiableCredentialStatus>();
-    const client = useAtomValue(grpcClientAtom);
+export function useCredentialStatusQuery(credential?: VerifiableCredential, attempt = 0) {
+    return useRegistryQuery(useAtomValue(grpcClientAtom), credential?.id, getVerifiableCredentialStatus, attempt);
+}
 
-    useEffect(() => {
-        if (credential === undefined) return;
-
-        getVerifiableCredentialStatus(client, credential.id)
-            .then(setStatus)
-            .catch((e) => {
-                setStatus(VerifiableCredentialStatus.Pending);
-                logError(e);
-            });
-    }, [credential?.id, client]);
-
-    return status;
+export function useCredentialStatus(credential?: VerifiableCredential) {
+    return useCredentialStatusQuery(credential)?.value;
 }
 
 /**
@@ -85,28 +76,21 @@ export function useCredentialSchema(
     return schema;
 }
 
+async function loadEntry(client: ConcordiumGRPCClient, id: string): Promise<CredentialQueryResponse | undefined> {
+    return getVerifiableCredentialEntry(client, getCredentialRegistryContractAddress(id), getCredentialHolderId(id));
+}
+
 /**
  * Retrieve the on-chain credential entry for a verifiable credential in a CIS-4 credential registry contract.
  * @param credential the verifiable credential to retrieve the credential entry for
  * @returns the credential entry for the given credential, undefined if one is not found yet
  */
+export function useCredentialEntryQuery(credential?: VerifiableCredential, attempt = 0) {
+    return useRegistryQuery(useAtomValue(grpcClientAtom), credential?.id, loadEntry, attempt);
+}
+
 export function useCredentialEntry(credential?: VerifiableCredential) {
-    const [credentialEntry, setCredentialEntry] = useState<CredentialQueryResponse>();
-    const client = useAtomValue(grpcClientAtom);
-
-    useEffect(() => {
-        if (credential) {
-            const credentialHolderId = getCredentialHolderId(credential.id);
-            const registryContractAddress = getCredentialRegistryContractAddress(credential.id);
-            getVerifiableCredentialEntry(client, registryContractAddress, credentialHolderId)
-                .then((entry) => {
-                    setCredentialEntry(entry);
-                })
-                .catch(logError);
-        }
-    }, [credential?.id, client]);
-
-    return credentialEntry;
+    return useCredentialEntryQuery(credential)?.value;
 }
 
 /**
