@@ -5,14 +5,6 @@ import { CCD_METADATA } from '@shared/constants/token-metadata';
 import { useLocation } from 'react-router-dom';
 import { displayUrl } from '@popup/shared/utils/string-helpers';
 
-export async function copyToClipboard(text: string): Promise<void> {
-    try {
-        await navigator.clipboard.writeText(text);
-    } catch (e) {
-        // TODO: logging.
-    }
-}
-
 export const removeNumberGrouping = (amount: string) => amount.replace(/,/g, '');
 
 /** Display a token amount with a number of decimals + number groupings (thousand separators) */

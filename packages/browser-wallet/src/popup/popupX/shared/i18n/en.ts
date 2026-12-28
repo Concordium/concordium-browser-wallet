@@ -92,6 +92,7 @@ const t = {
     messages: {
         addressCopied: 'Address copied',
         copied: 'Copied',
+        copyFailed: 'Could not copy. Check clipboard access and try again.',
     },
     passwordSession: {
         unlock: 'Unlock',
