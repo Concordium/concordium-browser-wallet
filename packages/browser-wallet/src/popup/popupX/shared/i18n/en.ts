@@ -58,6 +58,8 @@ const t = {
     },
     web3IdCard: {
         status: {
+            unavailable: 'Status unavailable',
+            checking: 'Checking credential…',
             active: 'Active',
             revoked: 'Revoked',
             expired: 'Expired',
