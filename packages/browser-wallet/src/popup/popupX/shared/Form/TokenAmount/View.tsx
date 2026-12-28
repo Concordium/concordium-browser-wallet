@@ -37,6 +37,7 @@ import { formatTokenAmount, parseTokenAmount, removeNumberGrouping } from '../..
 import ErrorMessage from '../ErrorMessage';
 import { Cis2TokenInfo, PltTokenInfo, TokenInfo } from './util';
 import { Select } from '../Select';
+import { maximumAmount } from './useTransferBalance';
 
 type AmountInputProps = Pick<
     InputHTMLAttributes<HTMLInputElement>,
@@ -458,7 +459,7 @@ export default function TokenAmountView(props: TokenAmountViewProps) {
             default:
                 throw new Error('Unreachable');
         }
-    }, [token]);
+    }, [token, tokens]);
 
     useEffect(() => {
         const form = props.form as UseFormReturn<AmountForm>;
@@ -478,12 +479,18 @@ export default function TokenAmountView(props: TokenAmountViewProps) {
         [tokenDecimals]
     );
 
-    const availableAmount: bigint | undefined = useMemo(() => {
-        if (balance === undefined || token === undefined) {
-            return undefined;
-        }
-        return token.tokenType === 'ccd' ? balance - fee.microCcdAmount : balance;
-    }, [token, fee, balance]);
+    const availableAmount = maximumAmount(
+        balance,
+        fee.microCcdAmount,
+        ccdBalance.microCcdAmount,
+        token.tokenType === 'ccd'
+    );
+    const formMethods = props.form as UseFormReturn<AmountForm>;
+    // A refreshed balance can invalidate an amount even without another keystroke.
+    useEffect(() => {
+        if (formMethods.getFieldState('amount').isDirty && formMethods.getValues('amount'))
+            formMethods.trigger('amount');
+    }, [balance, ccdBalance.microCcdAmount, fee.microCcdAmount, tokenDecimals, token.tokenType]);
 
     const setMax = useCallback(() => {
         if (availableAmount === undefined) return;
@@ -518,6 +525,7 @@ export default function TokenAmountView(props: TokenAmountViewProps) {
 
     const validateAmount: Validate<string> = useCallback(
         (value) => {
+            if (balance === undefined && props.receiver) return t('form.tokenAmount.validation.balanceUnavailable');
             const [, fractions = ''] = value.split('.');
             if (fractions.length > tokenDecimals) {
                 return t('form.tokenAmount.validation.incorrectDecimals', { num: tokenDecimals });
@@ -534,7 +542,7 @@ export default function TokenAmountView(props: TokenAmountViewProps) {
             }
             return validateTransferAmount(sanitizedValue, balance, selectedTokenMetadata.decimals);
         },
-        [balance, tokenDecimals, token, fee]
+        [balance, tokenDecimals, token, fee, ccdBalance.microCcdAmount, selectedTokenMetadata.decimals, props.receiver]
     );
 
     return (
@@ -564,7 +572,11 @@ export default function TokenAmountView(props: TokenAmountViewProps) {
                             validate: (v) => validateAmount(v) ?? customValidateAmount?.(v),
                         }}
                     />
-                    <Button.Base className="capture__additional_small token-amount_amount_max" onClick={() => setMax()}>
+                    <Button.Base
+                        className="capture__additional_small token-amount_amount_max"
+                        disabled={availableAmount === undefined}
+                        onClick={() => setMax()}
+                    >
                         {buttonMaxLabel}
                     </Button.Base>
                 </div>

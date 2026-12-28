@@ -25,6 +25,7 @@ const t = {
             validation: {
                 insufficientCcd: 'Not enough CCD in account to cover transaction fee',
                 incorrectDecimals: 'Token only allows for a precision of {{ num }} decimals',
+                balanceUnavailable: 'Waiting for the token balance.',
             },
             memo: {
                 label: 'Memo',
