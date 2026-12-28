@@ -2,6 +2,8 @@
 import { SchemaWithContext } from '@concordium/browser-wallet-api-helpers';
 import type { SchemaVersion, AccountTransactionType, IdentityRequestInput } from '@concordium/web-sdk';
 import { RefAttributes } from 'react';
+import type { RecoveryProviderStatus } from '../storage/types';
+
 /**
  * @description
  * Makes keys of type optional
@@ -49,18 +51,20 @@ export type ProofBackgroundResponse<ProofOutput> =
           reason: string;
       };
 
-export type RecoveryBackgroundResponse =
-    | {
-          status: BackgroundResponseStatus.Success;
-          added: {
-              accounts: { address: string; balance: string }[];
-              identities: IdentityIdentifier[];
-          };
-      }
-    | {
-          status: BackgroundResponseStatus.Error;
-          reason: string;
-      };
+export type RecoveryBackgroundResponse = RecoveryProviderStatus &
+    (
+        | {
+              status: BackgroundResponseStatus.Success;
+              added: {
+                  accounts: { address: string; balance: string }[];
+                  identities: IdentityIdentifier[];
+              };
+          }
+        | {
+              status: BackgroundResponseStatus.Error;
+              reason: string;
+          }
+    );
 
 export type Cis2TransferParametersAccount = {
     Account: [string];

@@ -35,6 +35,7 @@ import { memoryStoreAccess, MemoryStoreKeys } from '@background/memory-store';
 import { addCredential, addIdentity, updateCredentials, updateIdentities } from './update';
 import bgMessageHandler, { onMessage } from './message-handler';
 import { openWindow } from './window-management';
+import { lookupIdentity } from './recovery-provider';
 
 // How many empty identityIndices are allowed before stopping
 const maxEmpty = 20;
@@ -135,7 +136,7 @@ async function performRecovery(respond: (i: RecoveryBackgroundResponse) => void)
         const identities = await storedIdentities.get(network.genesisHash);
         const credentials = await storedCredentials.get(network.genesisHash);
         // Either use the saved nextId, otherwise start from after the existing identities
-        let nextId = status?.nextId || identities?.length || 0;
+        let nextId = status.nextId ?? (identities?.length || 0) + identitiesToAdd.length;
 
         const client = new ConcordiumGRPCWebClient(network.grpcUrl, network.grpcPort, { timeout: GRPCTIMEOUT });
         const getAccountInfo = (credId: string) =>
@@ -169,20 +170,28 @@ async function performRecovery(respond: (i: RecoveryBackgroundResponse) => void)
                 if (aborted.signal.aborted) {
                     return;
                 }
-                // Check if there is already an identity on the current index
-                let identity = identities?.find(identityMatch({ index: identityIndex, providerIndex }));
+                // A worker can restart after the identity was found but before its account scan finished.
+                const matches = identityMatch({ index: identityIndex, providerIndex });
+                let identity =
+                    identitiesToAdd.find(matches) || identitiesToUpdate.find(matches) || identities?.find(matches);
                 if (!identity || identity.status === CreationStatus.Rejected) {
                     // Attempt to recover the identity
                     const recoverUrl = getRecoverUrl({ ...recoveryInputs, identityIndex }, provider);
-                    const response = await fetch(recoverUrl);
-                    if (response.ok) {
-                        const idObject = await response.json();
+                    const result = await lookupIdentity(recoverUrl, aborted.signal);
+                    if (aborted.signal.aborted) {
+                        return;
+                    }
+                    if (result.kind === 'failed') {
+                        failedProviders.push({ providerIndex, errorCode: result.errorCode });
+                        break;
+                    }
+                    if (result.kind === 'found') {
                         const newIdentity: ConfirmedIdentity = {
                             name: identity?.name || `Identity ${nextId + 1}`,
                             index: identityIndex,
                             providerIndex,
                             status: CreationStatus.Confirmed,
-                            idObject,
+                            idObject: result.idObject,
                         };
                         if (identity) {
                             // There is rejected identity on this index
@@ -192,21 +201,10 @@ async function performRecovery(respond: (i: RecoveryBackgroundResponse) => void)
                             identitiesToAdd.push(newIdentity);
                             status.identitiesToAdd = identitiesToAdd;
                             nextId += 1;
+                            status.nextId = nextId;
                         }
                         identity = newIdentity;
                         await sessionRecoveryStatus.set(status);
-                    } else if (response.status >= 500) {
-                        failedProviders.push({ providerIndex, errorCode: response.status });
-
-                        // Important: break out of the while loop and skip this provider here.
-                        // If the provider returns a server-side error (HTTP 500+), any subsequent requests
-                        // may be interpreted by the browser/protection layer as a DDoS-like pattern
-                        // and will fail as well. Continuing the loop would eventually throw error.
-                        // Since the entire function is wrapped in a top-level try/catch,
-                        // the error would be caught there, causing execution to fall into the catch block
-                        // and fail the whole function instead of just skipping the affected provider.
-
-                        break;
                     }
                 }
                 if (identity) {
@@ -243,6 +241,8 @@ async function performRecovery(respond: (i: RecoveryBackgroundResponse) => void)
                 status = {
                     payload: status.payload,
                     identitiesToAdd,
+                    identitiesToUpdate,
+                    failedProviders,
                     credentialsToAdd: credsToAdd,
                     completedProviders,
                     nextId,
@@ -255,12 +255,29 @@ async function performRecovery(respond: (i: RecoveryBackgroundResponse) => void)
             status = {
                 payload: status.payload,
                 identitiesToAdd,
+                identitiesToUpdate,
                 credentialsToAdd: credsToAdd,
                 completedProviders,
                 failedProviders,
                 nextId,
             };
             await sessionRecoveryStatus.set(status);
+        }
+        if (aborted.signal.aborted) {
+            return;
+        }
+        // An incomplete first restore must not look like a successfully checked, empty wallet.
+        const providerStatus = failedProviders.length ? { completedProviders, failedProviders } : {};
+        const hasResults = identitiesToAdd.length || identitiesToUpdate.length || credsToAdd.length;
+        const hasExistingIdentity = identities?.some((id) => id.status === CreationStatus.Confirmed);
+        const allUnavailable = completedProviders.length === failedProviders.length;
+        if (!hasResults && (allUnavailable || (failedProviders.length && !hasExistingIdentity))) {
+            respond({
+                status: BackgroundResponseStatus.Error,
+                reason: 'Unable to complete the identity provider checks. Check your connection and retry.',
+                ...providerStatus,
+            });
+            return;
         }
         if (identitiesToAdd.length) {
             await addIdentity(identitiesToAdd, network.genesisHash);
@@ -287,7 +304,7 @@ async function performRecovery(respond: (i: RecoveryBackgroundResponse) => void)
                 return { address: pair.cred.address, balance: pair.balance };
             }),
         };
-        respond({ status: BackgroundResponseStatus.Success, added });
+        respond({ status: BackgroundResponseStatus.Success, added, ...providerStatus });
     } catch (e) {
         respond({ status: BackgroundResponseStatus.Error, reason: (e as Error).toString() });
     } finally {

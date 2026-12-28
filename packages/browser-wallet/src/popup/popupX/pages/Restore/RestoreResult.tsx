@@ -7,12 +7,12 @@ import { useTranslation, Trans } from 'react-i18next';
 import IdCard from '@popup/popupX/shared/IdCard';
 import { BackgroundResponseStatus, IdentityIdentifier, RecoveryBackgroundResponse } from '@shared/utils/types';
 import { useAtom, useAtomValue } from 'jotai';
-import { identitiesAtom, identityProvidersAtom, recoveryProvidersErrorsAtom } from '@popup/store/identity';
+import { identitiesAtom, identityProvidersAtom } from '@popup/store/identity';
 import { credentialsAtom, selectedAccountAtom } from '@popup/store/account';
 import { identityMatch, isIdentityOfCredential } from '@shared/utils/identity-helpers';
 import { displaySplitAddressShort } from '@popup/shared/utils/account-helpers';
 import { displayAsCcd, noOp } from 'wallet-common-helpers';
-import { Identity } from '@shared/storage/types';
+import { Identity, RecoveryProviderStatus } from '@shared/storage/types';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { absoluteRoutes } from '@popup/popupX/constants/routes';
 import { fullscreenPromptContext } from '@popup/popupX/page-layouts/FullscreenPromptLayout';
@@ -102,10 +102,8 @@ export function DisplaySuccess({ added }: Props) {
     );
 }
 
-function DisplayProvidersError() {
+function DisplayProvidersError({ completedProviders, failedProviders }: RecoveryProviderStatus) {
     const { t } = useTranslation('x', { keyPrefix: 'restore' });
-    const recoveryProvidersErrors = useAtomValue(recoveryProvidersErrorsAtom);
-    const { failedProviders, completedProviders } = recoveryProvidersErrors;
     const identityProviders = useAtomValue(identityProvidersAtom);
 
     if (!failedProviders?.length) return null;
@@ -113,19 +111,14 @@ function DisplayProvidersError() {
     const getProviderStatusMessage = () =>
         completedProviders?.map((provider) => {
             const idProvider = identityProviders.find(({ ipInfo }) => ipInfo.ipIdentity === provider);
-            const failedProvider = failedProviders?.find(
-                ({ providerIndex }) => idProvider?.ipInfo.ipIdentity === providerIndex
-            );
-            if (failedProvider) {
-                return {
-                    error: true,
-                    message: t('idpError', {
-                        idProviderName: idProvider?.ipInfo.ipDescription.name,
-                        code: failedProvider.errorCode,
-                    }),
-                };
+            const name = idProvider?.ipInfo.ipDescription.name || t('provider', { index: provider });
+            const failure = failedProviders.find(({ providerIndex }) => provider === providerIndex);
+            if (!failure) {
+                return { provider, error: false, message: name };
             }
-            return { error: false, message: idProvider?.ipInfo.ipDescription.name };
+            const { errorCode } = failure;
+            const code = typeof errorCode === 'number' ? `HTTP ${errorCode}` : t(errorCode);
+            return { provider, error: true, message: t('idpError', { idProviderName: name, code }) };
         });
 
     return (
@@ -134,8 +127,8 @@ function DisplayProvidersError() {
                 <Trans ns="x" i18nKey="restore.idpWarning" components={{ bold: <strong /> }} />
             </Text.Capture>
             <div className="id-providers-errors__list">
-                {getProviderStatusMessage()?.map(({ error, message }) => (
-                    <Text.Capture key={message} className={`id-providers-errors__list_item ${error ? 'error' : ''}`}>
+                {getProviderStatusMessage()?.map(({ provider, error, message }) => (
+                    <Text.Capture key={provider} className={`id-providers-errors__list_item ${error ? 'error' : ''}`}>
                         {message}
                     </Text.Capture>
                 ))}
@@ -166,10 +159,22 @@ export default function RestoreResult() {
             {payload.status === BackgroundResponseStatus.Success && (
                 <>
                     <Page.Main>
-                        <DisplayProvidersError />
-                        <DisplaySuccess added={payload.added} />
+                        <DisplayProvidersError
+                            completedProviders={payload.completedProviders}
+                            failedProviders={payload.failedProviders}
+                        />
+                        {payload.failedProviders?.length &&
+                        !payload.added.identities.length &&
+                        !payload.added.accounts.length ? (
+                            <Text.Capture>{t('incomplete')}</Text.Capture>
+                        ) : (
+                            <DisplaySuccess added={payload.added} />
+                        )}
                     </Page.Main>
                     <Page.Footer>
+                        {!!payload.failedProviders?.length && (
+                            <Button.Main variant="secondary" label={t('retry')} onClick={navToRecoveryMain} />
+                        )}
                         <Button.Main label={t('continue')} onClick={withClose(noOp)} />
                     </Page.Footer>
                 </>
@@ -179,6 +184,10 @@ export default function RestoreResult() {
                     <Page.Main>
                         <Text.Capture>{t('error')}</Text.Capture>
                         <Text.Capture>{payload.reason}</Text.Capture>
+                        <DisplayProvidersError
+                            completedProviders={payload.completedProviders}
+                            failedProviders={payload.failedProviders}
+                        />
                     </Page.Main>
                     <Page.Footer>
                         <Button.Main label={t('retry')} onClick={navToRecoveryMain} />
