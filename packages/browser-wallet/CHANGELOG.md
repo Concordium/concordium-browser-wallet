@@ -5,6 +5,7 @@
 ### Added
 
 -   Show consent messages in V1 proof requests, and reject invalid V1 requests back to the dApp
+-   Choose a confirmed account from this wallet as a transfer recipient without copying its address.
 
 ## 2.12.2
 
