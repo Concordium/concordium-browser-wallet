@@ -1,6 +1,24 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ProofAlternative } from '@concordium/browser-wallet-api-helpers';
+import type { MessageStatusWrapper } from '@messaging';
+
+/** Both proof APIs must keep eligibility local. Only an explicit proof error may add a reason.
+ * Legacy buttons pass their click event to the callback, which is never an error message.
+ */
+export function proofPromptHandlers<T>(respond: (response: MessageStatusWrapper<T>) => void) {
+    return {
+        onSubmit: (result: T) => respond({ success: true, result }),
+        onReject: (reason?: string) =>
+            respond({
+                success: false,
+                message:
+                    typeof reason === 'string' && reason
+                        ? `Proof generation was rejected: ${reason}`
+                        : 'Proof generation was rejected',
+            }),
+    };
+}
 
 interface Choice {
     index: number;
