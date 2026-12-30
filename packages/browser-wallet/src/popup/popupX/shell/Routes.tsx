@@ -38,6 +38,7 @@ import EarningRewards from '@popup/popupX/pages/EarningRewards';
 import ValidatorIntro from '@popup/popupX/pages/EarningRewards/Validator/Intro';
 import PrivateKey from '@popup/popupX/pages/PrivateKey';
 import { RestoreIntro, RestoreMain, RestoreResult } from '@popup/popupX/pages/Restore';
+import { proofPromptHandlers } from '@popup/shared/ProofOptions';
 import { MessagePromptHandlersType } from '@popup/shared/utils/message-prompt-handlers';
 import ConnectionRequest from '@popup/popupX/pages/prompts/ConnectionRequest';
 import ConnectAccount from '@popup/popupX/pages/prompts/ConnectAccount';
@@ -392,33 +393,11 @@ export default function Routes({ messagePromptHandlers }: { messagePromptHandler
                     />
                     <Route
                         path={relativeRoutes.prompt.idProof.path}
-                        element={
-                            <IdProofRequest
-                                onSubmit={(proof) => handleIdProofResponse({ success: true, result: proof })}
-                                onReject={(reason) =>
-                                    handleIdProofResponse({
-                                        success: false,
-                                        message: `Proof generation was rejected${reason ? `: ${reason}` : ''}`,
-                                    })
-                                }
-                            />
-                        }
+                        element={<IdProofRequest {...proofPromptHandlers(handleIdProofResponse)} />}
                     />
                     <Route
                         path={relativeRoutes.prompt.web3IdProof.path}
-                        element={
-                            <VerifiablePresentationRequest
-                                onSubmit={(presentationString) =>
-                                    handleWeb3IdProofResponse({ success: true, result: presentationString })
-                                }
-                                onReject={(reason) =>
-                                    handleWeb3IdProofResponse({
-                                        success: false,
-                                        message: `Proof generation was rejected${reason ? `: ${reason}` : ''}`,
-                                    })
-                                }
-                            />
-                        }
+                        element={<VerifiablePresentationRequest {...proofPromptHandlers(handleWeb3IdProofResponse)} />}
                     />
                     <Route
                         path={relativeRoutes.prompt.ageProof.path}

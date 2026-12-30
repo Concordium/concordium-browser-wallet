@@ -15,6 +15,15 @@ const t: typeof en = {
         confirmed: 'Godkendt af',
         rejected: 'Afvist af',
     },
+    proofOptions: {
+        account: 'Webstedet kræver et bevis fra kontoen {{accountAddress}}.',
+        noneForAccount:
+            'Ingen af de ønskede beviser kan dannes med denne konto og dine tilgængelige legitimationsoplysninger.',
+        choose: 'Vælg et bevis',
+        option: 'Mulighed {{number}}',
+        notice: 'Webstedet accepterer flere muligheder og kan se, hvilken du godkender. Hvis du afviser, annulleres hele anmodningen.',
+        none: 'Ingen af de ønskede beviser kan dannes med dine tilgængelige legitimationsoplysninger.',
+    },
     idAttributes: {
         countryOfResidence: 'Bopælsland',
         firstName: 'Fornavn',

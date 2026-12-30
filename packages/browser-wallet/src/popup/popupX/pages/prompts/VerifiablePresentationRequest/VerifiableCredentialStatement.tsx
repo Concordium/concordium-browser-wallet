@@ -1,5 +1,5 @@
 import { RevealStatementV2, StatementTypes, VerifiableCredentialStatement } from '@concordium/web-sdk';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { VerifiableCredential } from '@shared/storage/types';
@@ -33,6 +33,8 @@ export default function Web3Statement({
     setChosenId,
     net,
     showDescription,
+    displayKey,
+    onDisplay,
 }: DisplayCredentialStatementProps<VerifiableCredentialStatement, VerifiableCredential>) {
     const { t } = useTranslation('x', { keyPrefix: 'prompts.verifiablePresentationRequest' });
     const reveals = credentialStatement.statement.filter(
@@ -55,6 +57,14 @@ export default function Web3Statement({
     const metadata = useCredentialMetadata(chosenCredential);
     const localization = useCredentialLocalization(chosenCredential);
 
+    const ready = !!chosenCredential && !!schema && !!metadata && !localization.loading;
+    useEffect(() => {
+        if (!displayKey || !onDisplay || !ready) {
+            return undefined;
+        }
+        onDisplay(displayKey);
+        return () => onDisplay(undefined);
+    }, [displayKey, onDisplay, ready]);
     if (!chosenCredential || !schema || !metadata || localization.loading) {
         return null;
     }

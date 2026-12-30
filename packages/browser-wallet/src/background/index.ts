@@ -26,6 +26,7 @@ import { Buffer } from 'buffer/';
 import { startMonitoringPendingStatus } from './confirmation';
 import { sendCredentialHandler } from './credential-deployment';
 import { createIdProofHandler, runIfValidProof } from './id-proof';
+import { createPresentationAccess } from './presentation-access';
 import { addIdpListeners, identityIssuanceHandler } from './identity-issuance';
 import bgMessageHandler from './message-handler';
 import { setupRecoveryHandler, startRecovery } from './recovery';
@@ -245,7 +246,7 @@ const runIfAccountIsAllowlisted: RunCondition<MessageStatusWrapper<undefined>> =
 
     if (sender.url !== undefined) {
         const allowlistedAccounts = allowlist[new URL(sender.url).origin];
-        if (allowlistedAccounts.includes(accountAddress)) {
+        if (allowlistedAccounts?.includes(accountAddress)) {
             return { run: true };
         }
     }
@@ -582,12 +583,13 @@ forwardToPopup(
     withPromptEnd
 );
 
+const presentationAccess = createPresentationAccess(runIfAllowlisted, runIfAccountIsAllowlisted);
 forwardToPopup(
     MessageType.Web3IdProof,
     InternalMessageType.Web3IdProof,
-    runConditionComposer(runIfAllowlisted, runIfValidWeb3IdProof, withPromptStart()),
+    runConditionComposer(presentationAccess.check, runIfValidWeb3IdProof, withPromptStart()),
     appendUrlToPayload,
-    undefined,
+    presentationAccess.respond,
     withPromptEnd,
     (msg) => createMessageTypeFilter(MessageType.Web3IdProof)(msg) && !isAgeProof(msg.payload)
 );

@@ -4,6 +4,8 @@
 
 ### Added
 
+-   Let a site offer complete ID or Web3 ID proof alternatives in one wallet prompt. Reject cancels the whole request.
+-   Allow sites to restrict presentation alternatives to one connected account.
 -   Show consent messages in V1 proof requests, and reject invalid V1 requests back to the dApp
 
 ## 2.12.2

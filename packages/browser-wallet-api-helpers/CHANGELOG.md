@@ -2,6 +2,9 @@
 
 ### Unreleased
 
+-   Accept an optional third `accountAddress` argument for `requestVerifiablePresentationAnyOf`.
+-   Add optional `requestIdProofAnyOf` and `requestVerifiablePresentationAnyOf` methods and the `ProofAlternative<T>` result type.
+
 ## 3.3.0
 
 ### Added

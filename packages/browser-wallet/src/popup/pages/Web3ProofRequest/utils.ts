@@ -39,6 +39,8 @@ export interface DisplayCredentialStatementProps<Statement, Credential> extends 
     setChosenId: (id: string) => void;
     net: Network;
     showDescription: boolean;
+    displayKey?: string;
+    onDisplay?(key?: string): void;
 }
 
 export function getAccountCredentialCommitmentInput(

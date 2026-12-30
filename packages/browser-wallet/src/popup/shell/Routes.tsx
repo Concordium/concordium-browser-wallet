@@ -32,6 +32,7 @@ import AddWeb3IdCredential from '@popup/pages/AddWeb3IdCredential/AddWeb3IdCrede
 import VerifiableCredentialImport from '@popup/pages/VerifiableCredentialBackup/VerifiableCredentialImport';
 import AgeProofRequest from '@popup/pages/AgeProofRequest';
 import ViewSeedPhrase from '@popup/pages/ViewSeedPhrase';
+import { proofPromptHandlers } from '@popup/shared/ProofOptions';
 import { MessagePromptHandlersType } from '@popup/shared/utils/message-prompt-handlers';
 
 export default function Routes({ messagePromptHandlers }: { messagePromptHandlers: MessagePromptHandlersType }) {
@@ -135,27 +136,11 @@ export default function Routes({ messagePromptHandlers }: { messagePromptHandler
                 />
                 <Route
                     path={relativeRoutes.prompt.idProof.path}
-                    element={
-                        <IdProofRequest
-                            onSubmit={(proof) => handleIdProofResponse({ success: true, result: proof })}
-                            onReject={() =>
-                                handleIdProofResponse({ success: false, message: 'Proof generation was rejected' })
-                            }
-                        />
-                    }
+                    element={<IdProofRequest {...proofPromptHandlers(handleIdProofResponse)} />}
                 />
                 <Route
                     path={relativeRoutes.prompt.web3IdProof.path}
-                    element={
-                        <Web3ProofRequest
-                            onSubmit={(presentationString) =>
-                                handleWeb3IdProofResponse({ success: true, result: presentationString })
-                            }
-                            onReject={() =>
-                                handleWeb3IdProofResponse({ success: false, message: 'Proof generation was rejected' })
-                            }
-                        />
-                    }
+                    element={<Web3ProofRequest {...proofPromptHandlers(handleWeb3IdProofResponse)} />}
                 />
                 <Route
                     path={relativeRoutes.prompt.ageProof.path}

@@ -93,7 +93,8 @@ export function useStatementHeader(statement: SecretStatement): string {
         case 'idDocType':
             return t('idDocType');
         default:
-            throw new Error(`Unsupported attribute tag: ${statement.attributeTag}`);
+            // SDK-validated predicates can have a tag without a dedicated display template.
+            return t('predicate');
     }
 }
 
@@ -198,13 +199,16 @@ export function useStatementValue(statement: SecretStatement): string {
                 return text('docType', 'notDocType', { n });
             case 'idDocIssuer':
                 return text('docIssuer', 'notDocIssuer', { n });
+            default:
+                return text('inSet', 'notInSet', { values: statement.set.join(', ') });
         }
     }
 
     return statement.attributeTag;
 }
 
-export const isoToCountryName = (locale: string) => (isoCode: string) => countryTranslations.getName(isoCode, locale);
+export const isoToCountryName = (locale: string) => (isoCode: string) =>
+    countryTranslations.getName(isoCode, locale) ?? isoCode;
 
 export function getStatementDescription(
     statement: SecretStatement,
