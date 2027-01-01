@@ -6,6 +6,10 @@
 
 -   Show consent messages in V1 proof requests, and reject invalid V1 requests back to the dApp
 
+### Fixed
+
+-   Going back from the details of a Web3 ID credential opens the list of credentials instead of an empty window. An address without a page opens the main page.
+
 ## 2.12.2
 
 ### Updated
