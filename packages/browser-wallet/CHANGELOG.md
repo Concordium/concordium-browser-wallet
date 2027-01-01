@@ -6,6 +6,10 @@
 
 -   Show consent messages in V1 proof requests, and reject invalid V1 requests back to the dApp
 
+### Fixed
+
+-   Protect the stored seed phrase with 600,000 iterations of PBKDF2 instead of 10,000. An existing wallet is upgraded the next time it is unlocked. Encrypted files from earlier versions can still be imported.
+
 ## 2.12.2
 
 ### Updated

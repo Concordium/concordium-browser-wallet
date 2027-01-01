@@ -7,8 +7,8 @@ import Submit from '@popup/shared/Form/Submit';
 import FormPassword from '@popup/shared/Form/Password';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useAtomValue } from 'jotai';
-import { decrypt } from '@shared/utils/crypto';
+import { useAtom } from 'jotai';
+import { decryptAndUpgrade } from '@shared/utils/crypto';
 import { encryptedSeedPhraseAtom } from '@popup/store/settings';
 import { MemoryStoreKeys, useSetMemoryStore } from '@popup/shared/utils/background-storage-helpers';
 
@@ -30,7 +30,7 @@ export default function Login() {
     const navigate = useNavigate();
     const state = useLocation().state as State;
     const setPasscodeInSession = useSetMemoryStore(MemoryStoreKeys.Passcode);
-    const encryptedSeedPhrase = useAtomValue(encryptedSeedPhraseAtom);
+    const [encryptedSeedPhrase, setEncryptedSeedPhrase] = useAtom(encryptedSeedPhraseAtom);
     const { t } = useTranslation('login');
     const { t: tSetup } = useTranslation('setup');
     const form = useForm<FormValues>();
@@ -42,7 +42,7 @@ export default function Login() {
     const handleSubmit: SubmitHandler<FormValues> = async (vs) => {
         if (encryptedSeedPhrase.value) {
             try {
-                await decrypt(encryptedSeedPhrase.value, vs.passcode);
+                await decryptAndUpgrade(encryptedSeedPhrase.value, vs.passcode, setEncryptedSeedPhrase);
                 // If decryption did not throw an error, then the password is correct.
                 setPasscodeInSession(vs.passcode);
                 navigate(state.to, { state: state.toState });

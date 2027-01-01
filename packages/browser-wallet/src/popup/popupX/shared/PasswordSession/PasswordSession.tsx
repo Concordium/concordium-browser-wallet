@@ -1,9 +1,9 @@
 import React from 'react';
-import { useAtomValue } from 'jotai';
+import { useAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { SubmitHandler, useForm } from 'react-hook-form';
 import { encryptedSeedPhraseAtom } from '@popup/store/settings';
-import { decrypt } from '@shared/utils/crypto';
+import { decryptAndUpgrade } from '@shared/utils/crypto';
 import { MemoryStoreKeys, useSetMemoryStore } from '@popup/shared/utils/background-storage-helpers';
 import Page from '@popup/popupX/shared/Page';
 import Text from '@popup/popupX/shared/Text';
@@ -17,7 +17,7 @@ type FormValues = {
 
 export default function PasswordSession() {
     const setPasscodeInSession = useSetMemoryStore(MemoryStoreKeys.Passcode);
-    const encryptedSeedPhrase = useAtomValue(encryptedSeedPhraseAtom);
+    const [encryptedSeedPhrase, setEncryptedSeedPhrase] = useAtom(encryptedSeedPhraseAtom);
     const { t } = useTranslation('x', { keyPrefix: 'sharedX.passwordSession' });
     const { t: tPasscode } = useTranslation('x', { keyPrefix: 'sharedX.form.password' });
     const form = useForm<FormValues>();
@@ -29,7 +29,7 @@ export default function PasswordSession() {
     const handleSubmit: SubmitHandler<FormValues> = async (vs) => {
         if (encryptedSeedPhrase.value) {
             try {
-                await decrypt(encryptedSeedPhrase.value, vs.passcode);
+                await decryptAndUpgrade(encryptedSeedPhrase.value, vs.passcode, setEncryptedSeedPhrase);
                 // If decryption did not throw an error, then the password is correct.
                 setPasscodeInSession(vs.passcode);
             } catch {
