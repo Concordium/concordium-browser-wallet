@@ -1,7 +1,9 @@
 import React from 'react';
-import { Validate } from 'react-hook-form';
+import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
-import { MemoryStoreKeys, useMemoryStoreValue } from '@popup/shared/utils/background-storage-helpers';
+import { encryptedSeedPhraseAtom } from '@popup/store/settings';
+import { decrypt } from '@shared/utils/crypto';
+import { MemoryStoreKeys, useSetMemoryStore } from '@popup/shared/utils/background-storage-helpers';
 import Page from '@popup/popupX/shared/Page';
 import Text from '@popup/popupX/shared/Text';
 import Button from '@popup/popupX/shared/Button';
@@ -29,16 +31,22 @@ export default function PasswordProtect({
     config: { headingText, pageInfoText, submitText },
 }: PasswordProtectProps) {
     const { t: tPasscode } = useTranslation('x', { keyPrefix: 'sharedX.form.password' });
-    const passcode = useMemoryStoreValue(MemoryStoreKeys.Passcode);
+    const setPasscodeInSession = useSetMemoryStore(MemoryStoreKeys.Passcode);
+    const encryptedSeedPhrase = useAtomValue(encryptedSeedPhraseAtom);
     const form = useForm<FormValues>();
 
-    const handleSubmit = () => {
+    const handleSubmit = async ({ currentPasscode }: FormValues) => {
+        if (!encryptedSeedPhrase.value) return;
+        try {
+            // The seed phrase decides. Chrome clears the passcode in the session when it stops an idle background.
+            await decrypt(encryptedSeedPhrase.value, currentPasscode);
+        } catch {
+            form.setError('currentPasscode', { message: tPasscode('incorrectPasscode') });
+            return;
+        }
+        await setPasscodeInSession(currentPasscode);
         setPasswordConfirmed(true);
     };
-
-    function validateCurrentPasscode(): Validate<string> {
-        return (currentPasscode) => (currentPasscode !== passcode.value ? tPasscode('incorrectPasscode') : undefined);
-    }
 
     return (
         <Page className="confirm-password-x">
@@ -55,7 +63,6 @@ export default function PasswordProtect({
                                 className="m-t-10"
                                 rules={{
                                     required: tPasscode('passcodeRequired'),
-                                    validate: validateCurrentPasscode(),
                                 }}
                             />
                         );

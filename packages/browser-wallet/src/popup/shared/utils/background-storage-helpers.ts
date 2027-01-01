@@ -14,7 +14,8 @@ const memoryStoreMessageHandler = (key: string, method: 'get' | 'set', value?: s
     );
 };
 
-export const useMemoryStoreValue = (key: string) => {
+/** @param trigger the value is read again when this changes. Chrome clears the store when it stops an idle background. */
+export const useMemoryStoreValue = (key: string, trigger?: unknown) => {
     const latestMemoryStoreUpdate = useAtomValue(memoryStoreUpdateAtom);
     const [state, setState] = useState({
         loading: true,
@@ -27,19 +28,19 @@ export const useMemoryStoreValue = (key: string) => {
         memoryStoreMessageHandler(key, 'get').then((data) => {
             setState({ loading: false, value: data });
         });
-    }, [latestMemoryStoreUpdate]);
+    }, [latestMemoryStoreUpdate, trigger]);
 
     return state;
 };
 
 export const useSetMemoryStore = (key: string) => async (value?: string) => {
-    memoryStoreMessageHandler(key, 'set', value).catch((err) => {
+    await memoryStoreMessageHandler(key, 'set', value).catch((err) => {
         logError(err);
     });
 };
 
 export const useMemoryStore = (
     key: string
-): [{ loading: boolean; value: string | undefined }, (value?: string) => void] => {
+): [{ loading: boolean; value: string | undefined }, (value?: string) => Promise<void>] => {
     return [useMemoryStoreValue(key), useSetMemoryStore(key)];
 };
