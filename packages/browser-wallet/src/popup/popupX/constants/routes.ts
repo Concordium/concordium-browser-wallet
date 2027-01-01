@@ -250,6 +250,7 @@ export const relativeRoutes = {
                 path: ':sci/:holderId',
                 config: {
                     backTitle: i18n.t('x:web3Id.credentials.title'),
+                    navBackSteps: 2,
                 },
             },
         },
