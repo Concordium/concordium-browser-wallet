@@ -40,7 +40,9 @@ export function withPasswordProtected(Component: React.ComponentType, config: Pa
 
 export function withPasswordSession(Component: React.ComponentType) {
     function NewComponent() {
-        const { value: sessionPasscode } = useMemoryStoreValue(MemoryStoreKeys.Passcode);
+        // Chrome stops an idle background, and the passcode is gone. Ask for it before a page needs it.
+        const { pathname } = useLocation();
+        const { value: sessionPasscode } = useMemoryStoreValue(MemoryStoreKeys.Passcode, pathname);
 
         if (!sessionPasscode) {
             return <PasswordSession />;

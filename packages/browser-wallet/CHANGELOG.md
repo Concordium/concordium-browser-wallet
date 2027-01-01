@@ -6,6 +6,10 @@
 
 -   Show consent messages in V1 proof requests, and reject invalid V1 requests back to the dApp
 
+### Fixed
+
+-   Accept the right passcode after Chrome stopped the idle background of the wallet, for example when opening the seed phrase. Ask for the passcode again before opening a page that needs it.
+
 ## 2.12.2
 
 ### Updated
