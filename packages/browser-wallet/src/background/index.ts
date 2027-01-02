@@ -23,6 +23,7 @@ import { parsePayload } from '@shared/utils/payload-helpers';
 import { BackgroundSendTransactionPayload } from '@shared/utils/types';
 import { buildURLwithSearchParameters } from '@shared/utils/url-helpers';
 import { Buffer } from 'buffer/';
+import { noOp } from 'wallet-common-helpers';
 import { startMonitoringPendingStatus } from './confirmation';
 import { sendCredentialHandler } from './credential-deployment';
 import { createIdProofHandler, runIfValidProof } from './id-proof';
@@ -189,7 +190,10 @@ bgMessageHandler.handleMessage(
 
 chrome.tabs.onUpdated.addListener(
     (tabId, changeInfo, tab) =>
-        tab.url?.startsWith('http') && changeInfo.status === 'complete' && executeInjectScript(tabId)
+        tab.url?.startsWith('http') &&
+        changeInfo.status === 'complete' &&
+        // Chrome refuses it on its own error pages, on the pages of its store, and if the tab was closed meanwhile.
+        executeInjectScript(tabId).catch(noOp)
 );
 
 bgMessageHandler.handleMessage(

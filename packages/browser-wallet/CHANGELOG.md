@@ -6,6 +6,10 @@
 
 -   Show consent messages in V1 proof requests, and reject invalid V1 requests back to the dApp
 
+### Fixed
+
+-   Chrome no longer lists an error for the wallet when a website does not load.
+
 ## 2.12.2
 
 ### Updated
